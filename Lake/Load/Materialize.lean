@@ -128,6 +128,7 @@ where
     logInfo s!"{name}: fetching revision '{rev}' from {url}"
     let some sha ← GitMirror.fetchRev? mirror url rev
       | error (fetchFailed rev url)
+    GitMirror.link repo mirror -- the fetch moved the mirror's shallow boundary
     checkoutIfNeeded sha
     mirror.gcAuto
   checkoutIfNeeded sha : LoggerIO Unit := do

@@ -78,7 +78,12 @@ Records the commit under `refs/lake/keep/` (and `rev` under `refs/lake/rev/`).
 Returns `none` if the fetch fails.
 -/
 public def fetchRev? (mirror : GitRepo) (url : String) (rev : GitRev) : LogIO (Option GitRev) := do
-  let fetch (args : Array String) :=
+  -- Only the commit itself is needed (Lake checks out exact commits), so fetch it
+  -- without its history: a full clone of a large package (Mathlib) is slow and,
+  -- on a poor connection, fails. Fall back to a full fetch if the server refuses.
+  let fetch (args : Array String) := do
+    if (← mirror.testExecGit (#["fetch", "--force", "--no-tags", "--depth=1"] ++ args)) then
+      return true
     mirror.testExecGit (#["fetch", "--force", "--no-tags"] ++ args)
   if rev.isFullSha1 then
     unless (← fetch #["--no-write-fetch-head", url, s!"+{rev}:{keepRef rev}"]) do
@@ -120,10 +125,17 @@ public def link (repo : GitRepo) (mirror : GitRepo) : IO PUnit := do
   IO.FS.createDirAll infoDir
   let line := ((← IO.FS.realPath mirror.dir) / "objects").toString
   let file := infoDir / "alternates"
-  if (← file.pathExists) then
-    if (← IO.FS.readFile file).split '\n' |>.toStringList |>.contains line then
-      return
-  IO.FS.writeFile file s!"{line}\n"
+  let linked ← do
+    if (← file.pathExists) then
+      pure ((← IO.FS.readFile file).split '\n' |>.toStringList |>.contains line)
+    else pure false
+  unless linked do
+    IO.FS.writeFile file s!"{line}\n"
+  -- The mirror fetches without history; tell the repository where history stops,
+  -- or `git log` and `rev-list` there fail on the missing parents.
+  let shallow := mirror.dir / "shallow"
+  if (← shallow.pathExists) then
+    IO.FS.writeFile (repo.dir / ".git" / "shallow") (← IO.FS.readFile shallow)
 
 /-- Whether `repo` can read the commit `sha` and its root tree. -/
 public def hasCommitTree (repo : GitRepo) (sha : GitRev) : BaseIO Bool :=

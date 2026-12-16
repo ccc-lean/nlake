@@ -146,3 +146,19 @@ test_run update
 popd
 test_exp ! -d "$LAKE_GIT_MIRROR_DIR"
 test_exp ! -f e/.lake/packages/dep/.git/objects/info/alternates
+
+echo "# TEST: the mirror fetches commits without their history (lake-plus v0.8)"
+pushd "$ROOT/dep"
+for i in 2 3 4; do echo "def dep := $i" > Dep.lean; git commit -qam "c$i"; done
+REVN=$(git rev-parse HEAD)
+popd
+mk_ws s "$REVN"
+pushd s
+test_run update
+test_exp "$(git -C .lake/packages/dep rev-parse HEAD)" = "$REVN"
+test -f "$(ls -d "$LAKE_GIT_MIRROR_DIR"/dep-*.git)/shallow"
+# history stops at the fetched commit instead of failing on missing parents
+test_exp "$(git -C .lake/packages/dep rev-list HEAD | wc -l | tr -d ' ')" -ge 1
+git -C .lake/packages/dep log --oneline > /dev/null
+test_run build
+popd

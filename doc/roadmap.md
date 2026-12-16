@@ -117,7 +117,9 @@ Lake 端（這個 fork）：
 - 發佈 `v4.37.0-lakeplus.1`。
 - 完成標準：乾淨的機器上 `elan toolchain install ccc-lean/lean4:…` 後 `lake add batteries && lake build` 成功。
 
-### P8 實戰驗證與可攜性（v0.8）
+### P8 實戰驗證與可攜性（v0.8）✓
+
+完成，見 [p8-mathlib.md](p8-mathlib.md)。
 
 - 另外 clone 一份 mathlib，用 lake-plus 跑 update／build／cache get，量測並修 bug。
 - `cache du`／`gc` 改用 Lean 實作，不依賴 `du`、`find`（Windows 可用）。

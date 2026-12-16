@@ -46,6 +46,19 @@ pushd b; test_run build; popd
 # outputs are also in the build directory (hard links), for tools that read `.lake/build`
 test -f a/.lake/build/lib/lean/A.olean
 test -f a/.lake/packages/dep/.lake/build/lib/lean/Dep.olean
+
+echo "# TEST: gc turns copies of cached artifacts into hard links (lake-plus v0.8)"
+# as when a tool other than Lake unpacks a build into each project (Mathlib's cache)
+links() { ls -l "$1" | awk '{print $2}'; }
+OLEAN=a/.lake/build/lib/lean/A.olean
+test_exp "$(links $OLEAN)" -gt 1
+cp $OLEAN copy.tmp && rm -f $OLEAN && mv copy.tmp $OLEAN
+test_exp "$(links $OLEAN)" = 1
+test_out "would link: 1 copies" cache gc --dry-run
+test_exp "$(links $OLEAN)" = 1
+test_out "linked: 1 copies" cache gc
+test_exp "$(links $OLEAN)" -gt 1
+pushd a; test_run build --no-build; popd
 test_exp "$(ls "$LAKE_REGISTRY_DIR" | wc -l | tr -d ' ')" = 2
 test_exp -d "$LAKE_CACHE_DIR/artifacts"
 ARTS0=$(find "$LAKE_CACHE_DIR/artifacts" -type f | wc -l | tr -d ' ')
