@@ -13,6 +13,7 @@ import Lake.Util.Lock
 import Lake.Util.StoreInsts
 import Lake.Config.Monad
 import Lake.Load.Materialize
+import Lake.Load.Solve
 import Lake.Load.Lean.Eval
 import Lake.Load.Package
 import Init.Data.Vector.Lemmas
@@ -304,9 +305,35 @@ def addDependencyEntries (dep : MaterializedDep) : UpdateT LoggerIO PUnit := do
   | .error e =>
     logWarning s!"{dep.prettyName}: ignoring manifest because it failed to load: {e}"
 
+/--
+Solves the versions of the root package's requirements on the package index
+(see `Lake.Solve`), keeping the versions the manifest locks for packages not being updated.
+-/
+def solveIndexDeps (ws : Workspace) : UpdateT LoggerIO Solve.Solution := do
+  let some url := ws.lakeEnv.indexUrl? | return {}
+  let source := ws.root.prettyName
+  let roots : Array Solve.Req := ws.root.depConfigs.filterMap fun dep =>
+    if dep.src?.isSome || !dep.scope.isEmpty then none else
+    match dep.version with
+    | .git _ => none
+    | .ver r => some {name := dep.prettyName, range? := some r, source}
+    | _ => some {name := dep.prettyName, source}
+  if roots.isEmpty then return {}
+  let index ← Index.update ws.lakeEnv url
+  let mut fixed : Std.HashMap String Index.Version := {}
+  for (_, entry) in (← get) do
+    let (some ver, some entryIndex) := (entry.version?, entry.index?) | continue
+    unless entryIndex == url do continue
+    let some pkg ← Index.readPackage? index entry.prettyName | continue
+    if let some v := pkg.versions.find? (·.version.toString == ver) then
+      fixed := fixed.insert entry.prettyName v
+  match ← Solve.solve (Index.readPackage? index) Lean.versionString roots fixed with
+  | .ok sol => return sol
+  | .error c => error c.explain
+
 /-- Materialize a single dependency, updating it if desired. -/
 def updateAndMaterializeDep
-  (ws : Workspace) (pkg : Package) (dep : Dependency)
+  (ws : Workspace) (pkg : Package) (dep : Dependency) (solution : Solve.Solution := {})
 : UpdateT LoggerIO MaterializedDep := do
   if let some entry ← fetch? dep.name then
     entry.materialize ws.lakeEnv ws.dir ws.relPkgsDir
@@ -322,6 +349,7 @@ def updateAndMaterializeDep
     -/
     let relPkgDir := if pkg.relDir == "." then pkg.relDir else pkg.relDir / "."
     let matDep ← dep.materialize inherited ws.lakeEnv ws.dir ws.relPkgsDir relPkgDir
+      (solution.get? dep.prettyName)
     store matDep.name matDep.manifestEntry
     return matDep
 
@@ -491,12 +519,13 @@ def Workspace.updateAndMaterializeCore
   (updateToolchain := true)
 : LoggerIO (Workspace × NameMap PackageEntry) := UpdateT.run do
   reuseManifest ws toUpdate
+  let solution ← solveIndexDeps ws
   let numDeps := ws.root.depConfigs.size
   -- Update and materialize the top-level dependenciess
   let deps : Vector _ numDeps := Vector.mk ws.root.depConfigs.reverse (by simp [numDeps])
   let matDeps ← deps.mapM fun dep => do
     logVerbose s!"{ws.root.prettyName}: updating '{dep.name}' with {toJson dep.opts}"
-    updateAndMaterializeDep ws ws.root dep
+    updateAndMaterializeDep ws ws.root dep solution
   -- Update the toolchain based on the top-level dependenciess
   if updateToolchain then
     ws.updateToolchain matDeps.toArray
@@ -518,14 +547,14 @@ def Workspace.updateAndMaterializeCore
     -- Resolve the top-level dependencies' dependencies'
     have start_lt : start < ws.packages.size := by
       simpa [ws] using Nat.lt_of_le_of_ne start_le start_ne
-    ws.resolveDepsCore updateAndAddDep
+    ws.resolveDepsCore (updateAndAddDep solution)
       start start_lt (start+1) (Nat.lt_add_one start)
       (leanOpts := leanOpts) (reconfigure := true)
   else
     return ws.updateDepPkgs
 where
-  @[inline] updateAndAddDep pkg dep ws := do
-    let matDep ← updateAndMaterializeDep ws pkg dep
+  @[inline] updateAndAddDep solution pkg dep ws := do
+    let matDep ← updateAndMaterializeDep ws pkg dep solution
     addDependencyEntries matDep
     return matDep
 

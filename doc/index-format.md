@@ -30,6 +30,10 @@ packages/<name>.json     每個套件一個檔案
       "subDir": null,
       "deps": [{"name": "foo", "version": "^1.2"}],
       "yanked": false,
+      "builds": [
+        {"toolchain": "leanprover/lean4:v4.37.0", "platform": "darwin_aarch64",
+         "url": "https://github.com/o/r/releases/download/v4.37.0/batteries-darwin_aarch64.tar.gz"}
+      ],
       "published": "2026-12-16T08:00:00Z"
     }
   ]
@@ -46,13 +50,18 @@ packages/<name>.json     每個套件一個檔案
 | `versions[].rev` | ✓ | tag 發佈時指向的完整 commit sha（40 字元）。Lake 鎖定的是這個 sha，不是 tag；tag 之後被改指向也不受影響 |
 | `versions[].toolchain` | ✓ | 該 commit 的 `lean-toolchain` 內容 |
 | `versions[].subDir` | | 套件在 repo 中的子目錄 |
-| `versions[].deps` | | 該版本的依賴（名稱與版本範圍），僅供顯示與工具使用；Lake 實際依據套件自己的 lakefile |
+| `versions[].deps` | | 該版本的依賴：`{"name", "version"}` 是索引中的套件與版本範圍（省略 `version` 表示任一正式版），Lake 解版本時使用；`{"name", "git"}`、`{"name", "path": true}` 只供顯示。應與套件自己的 lakefile 一致（`lake publish` 自動產生） |
 | `versions[].yanked` | | 撤回：`true` 的版本不會被新的解析選中，但已鎖定它的專案照樣能用 |
 | `versions[].published` | | 發佈時間（ISO 8601） |
+| `versions[].builds` | | 預建產物（選填欄位，不認得它的工具忽略即可） |
+| `builds[].toolchain` | ✓ | 建置所用的工具鏈；Lake 比對其 Lean 版本 |
+| `builds[].platform` | | `darwin_aarch64`、`darwin`、`linux`、`linux_aarch64`、`windows`（與 Lean release／elan 相同的名稱），或 `any`（`platformIndependent` 的套件）；預設 `any` |
+| `builds[].url` | ✓ | `lake pack` 產生的建置壓縮檔（`.lake/build` 的內容）的 URL |
 
 規則：
 
 - 只增不刪。版本不能修改（同一個 `version` 的 `rev` 不能變）；要撤回就設 `yanked`。
+- 例外：`builds` 可以事後追加（原始碼不變，只是多了某個 Lean 版本／平台的預建產物）。
 - `versions` 的順序不重要，Lake 依 semver 比較。
 
 ## Lake 怎麼用
@@ -71,10 +80,11 @@ require batteries @ "^4.37"
 
 `lake update` 時：
 
-1. 取得（或更新）索引 repo。60 秒內抓過就不再抓；離線（`--offline`）時用上次抓到的內容。
-2. 在 `packages/<name>.json` 中找出未撤回、符合範圍的版本。
-3. 優先選 `toolchain` 的 Lean 版本與目前 Lean 相同的最新版；沒有的話選範圍內最新的一版並警告。
+1. 取得（或更新）索引 repo，每次執行 Lake 抓一次；離線（`--offline`）時用上次抓到的內容。
+2. 解版本：從根套件的需求出發，沿著選中版本的 `deps` 一起解，讓所有範圍同時成立（每個套件只用一個版本）。候選版本為未撤回、符合範圍者，優先 `toolchain` 的 Lean 版本與目前 Lean 相同者，再依新到舊；某個選擇使後面的需求無解時退回改選較舊的版本。完全無解時說明衝突（誰要求了哪個範圍、索引裡有哪些版本），不改動任何東西。部分更新（`lake update foo`）時，其他已鎖定的版本視為固定。
+3. 選中的版本若不是給目前 Lean 建的，警告。
 4. 照 `repo` 與 `rev` 取得原始碼（經過 git 鏡像）。checkout 後確認 HEAD 就是 `rev`。
-5. 在 `lake-manifest.json` 中記下 `version` 與 `index`，之後的建置直接用鎖定的 sha，不再查索引。
+5. 在 `lake-manifest.json` 中記下 `version` 與 `index`，之後的建置直接用鎖定的 sha，不再查索引。若該版本有符合目前 Lean 版本與平台的 `builds`，也記下 `buildUrl`。
+6. 建置時，有 `buildUrl` 的依賴先下載並解開預建產物到它的 `.lake/build`（與 GitHub release 的建置相同機制），失敗才從原始碼建置。
 
 版本範圍語法沿用 Lake 的：`^1.2`、`~1.2.3`、`>=1.0, <2.0`、`=1.2.3`、`1.x`、`*`，可用 `||` 連接。

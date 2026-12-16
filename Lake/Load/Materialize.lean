@@ -13,7 +13,7 @@ import Lake.Util.Git
 import Lake.Util.GitMirror
 import Lake.Util.IO
 import Lake.Reservoir
-import Lake.Load.Index
+public import Lake.Load.Index
 
 set_option doc.verso true
 
@@ -258,6 +258,7 @@ For Git dependencies, updates it to the latest input revision.
 public def Dependency.materialize
   (dep : Dependency) (inherited : Bool)
   (lakeEnv : Env) (wsDir relPkgsDir relParentDir : FilePath)
+  (solved? : Option Index.Version := none)
 : LoggerIO MaterializedDep := do
   if let some src := dep.src? then
     match src with
@@ -316,7 +317,10 @@ where
     | ver =>
       let range? := match ver with | .ver r => some r | _ => none
       let rangeStr := range?.map toString |>.getD "*"
-      let some (v, compatible) := Index.select pkg range? Lean.versionString
+      let selected? := match solved? with
+        | some v => some (v, Index.toolchainLeanVersion v.toolchain == Lean.versionString)
+        | none => Index.select pkg range? Lean.versionString
+      let some (v, compatible) := selected?
         | error s!"{dep.prettyName}: no version matching `{rangeStr}` in the package index {url}"
       unless compatible do
         logWarning s!"{dep.prettyName}: no version matching `{rangeStr}` is built for \

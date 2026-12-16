@@ -49,6 +49,27 @@ public protected def Build.fromJson? (val : Json) : Except String Build := do
 
 public instance : FromJson Build := ⟨Build.fromJson?⟩
 
+/--
+A requirement of a published version on another package of the index (one with no
+Git or path source), as `lake publish` records it.
+-/
+public structure Dep where
+  name : String
+  /-- The version range; `none` for any release version. -/
+  range? : Option VerRange := none
+  deriving Inhabited
+
+/-- The requirements of an entry's `deps` that are on packages of the index. -/
+def parseDeps (deps : Array Json) : Except String (Array Dep) :=
+  deps.filterMapM fun d => do
+    let obj ← JsonObject.fromJson? d
+    if (← obj.get? "git" : Option String).isSome then return none
+    if (← obj.getD "path" false) then return none
+    let name ← obj.get "name"
+    match (← obj.get? "version" : Option String) with
+    | some r => return some {name, range? := some (← VerRange.parse r)}
+    | none => return some {name}
+
 /-- A published version of a package. -/
 public structure Version where
   version : StdVer
@@ -58,6 +79,7 @@ public structure Version where
   subDir? : Option FilePath := none
   yanked : Bool := false
   builds : Array Build := #[]
+  deps : Array Dep := #[]
   deriving Inhabited
 
 public protected def Version.fromJson? (val : Json) : Except String Version := do
@@ -72,6 +94,7 @@ public protected def Version.fromJson? (val : Json) : Except String Version := d
     subDir? := (← obj.get? "subDir" : Option String).map FilePath.mk
     yanked := ← obj.getD "yanked" false
     builds := ← obj.getD "builds" #[]
+    deps := ← parseDeps (← obj.getD "deps" #[])
   }
 
 public instance : FromJson Version := ⟨Version.fromJson?⟩
@@ -181,6 +204,19 @@ public def select (pkg : Package) (range? : Option VerRange) (leanVer : String) 
   match newest (ok.filter (toolchainLeanVersion ·.toolchain == leanVer)) with
   | some v => some (v, true)
   | none => (newest ok).map (·, false)
+
+/--
+The versions a solver may pick for `pkg` under the ranges `ranges` (all must hold),
+best first: built for Lean `leanVer` before the others, newer before older. Yanked
+versions are left out, and prereleases unless a range asks for them.
+-/
+public def candidates (pkg : Package) (ranges : Array VerRange) (leanVer : String) : Array Version :=
+  let ok := pkg.versions.filter fun v =>
+    !v.yanked && (if ranges.isEmpty then v.version.specialDescr.isEmpty
+      else ranges.all (·.test v.version))
+  let key (v : Version) := toolchainLeanVersion v.toolchain == leanVer
+  ok.qsort fun a b =>
+    if key a != key b then key a else compare a.version b.version == .gt
 
 /-- The newest version (not yanked) of a package, whatever its toolchain. -/
 public def newest? (pkg : Package) : Option Version :=

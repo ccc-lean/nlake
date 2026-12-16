@@ -131,7 +131,9 @@ Lake 端（這個 fork）：
 - 索引條目記錄預建產物來源（依 Lean 版本與平台），`lake update` 後自動下載 `.olean`，沿用 Lake 的快取服務機制。
 - 完成標準：依賴 batteries 的新專案第一次建置時不重編 batteries。
 
-### P10 版本求解（v0.10）
+### P10 版本求解（v0.10）✓
+
+完成，見 [p10-solve.md](p10-solve.md)。
 
 - PubGrub 式回溯求解：找出同時滿足所有範圍的版本組合；無解時說明衝突來源。
 
