@@ -37,6 +37,8 @@ COMMANDS:
   lean <file>           elaborate a Lean file in Lake's context
   update                update dependencies and save them to the manifest
   add <pkg>[@<range>]   add a dependency to the configuration and resolve it
+  remove <pkg>          remove a dependency from the configuration
+  publish               check a release and write its package index entry
   outdated              list dependencies with newer versions in the index
   tree                  print the dependency tree
   pack                  pack build artifacts into an archive for distribution
@@ -225,6 +227,35 @@ EXAMPLES:
   lake add batteries             # e.g., version = \"^4.37.0\"
   lake add batteries@~4.37
   lake add mylib --git https://github.com/me/mylib --rev main"
+
+def helpRemove :=
+"Remove a dependency from the root package
+
+USAGE:
+  lake remove <package>
+
+ALIAS: lake rm
+
+Removes the package's `require` from the root package's configuration file
+(`lakefile.toml` or `lakefile.lean`) and updates the manifest."
+
+def helpPublish :=
+"Check a release and write its package index entry
+
+USAGE:
+  lake publish [--tag <tag>] [--index <index checkout>]
+
+Checks that the root package can be published at a version tag: the working
+tree is clean, the tag (default: the version tag at HEAD) points at HEAD and is
+pushed to `origin`, and the tag matches the package's `version` if one is set.
+Then prints the version's entry for the rupm package index (see
+`doc/ccc-claude/index-format.md`): version, tag, commit, toolchain, dependencies.
+
+With `--index`, adds the entry to `packages/<name>.json` in a local checkout of
+the index instead, refusing a version that is already there or a package that is
+published from another repository. Commit and push the index (or let
+`rupm publish` do it) to publish the version. Nothing is uploaded: the source
+stays in the package's own repository."
 
 def helpOutdated :=
 "List dependencies with newer versions
@@ -1144,6 +1175,8 @@ public def help : (cmd : String) → String
 | "update" | "upgrade"  => helpUpdate
 | "add"                 => helpAdd
 | "outdated"            => helpOutdated
+| "remove" | "rm"       => helpRemove
+| "publish"             => helpPublish
 | "tree"                => helpTree
 | "pack"                => helpPack
 | "unpack"              => helpUnpack

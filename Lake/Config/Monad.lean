@@ -177,10 +177,13 @@ Returns whether the package should restore its artifacts from the Lake artifact 
 
 If the package has not configured this option itself through
 {lean}`Package.restoreAllArtifacts?`, this will default to the workspace configuration.
-If not configured at all, this defaults to {lean}`false`.
+If not configured at all, this defaults to {lean}`true` (lake-plus): the artifact cache is
+on by default, and restoring hard-links the artifacts into the build directory, so tools
+that read `.lake/build` (plain `lean` with `LEAN_PATH`, `lake env`, exporters) keep working
+at no cost in disk space.
 -/
 @[inline] public def Package.restoreAllArtifacts [MonadWorkspace m] (self : Package) : m Bool :=
-  (self.restoreAllArtifacts? <|> ·.restoreAllArtifacts? |>.getD false) <$> getWorkspace
+  (self.restoreAllArtifacts? <|> ·.restoreAllArtifacts? |>.getD true) <$> getWorkspace
 
 /--
 Returns whether the package should retrieve its artifacts from the Lake artifact cache.

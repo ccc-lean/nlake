@@ -77,6 +77,10 @@ public structure LakeOptions where
   olderThanDays : Nat := 30
   /-- The Git source of the package `lake add` adds (via `--git`). -/
   git? : Option String := none
+  /-- The tag `lake publish` publishes (via `--tag`). -/
+  tag? : Option String := none
+  /-- The index checkout `lake publish` adds the version to (via `--index`). -/
+  indexDir? : Option FilePath := none
   outputsFile? : Option FilePath := none
   overwrite? : Option Bool := none
   forceDownload : Bool := false
@@ -360,6 +364,12 @@ def lakeLongOption : (opt : String) → CliM PUnit
   if toolchain.length > 256 then
     error "invalid toolchain version; toolchain is expected to be at most 256 characters long"
   modifyThe LakeOptions ({· with toolchain? := some toolchain})
+| "--tag" => do
+  let tag ← takeOptArg "--tag" "Git tag"
+  modifyThe LakeOptions ({· with tag? := some tag})
+| "--index" => do
+  let dir ← takeOptArg "--index" "index checkout"
+  modifyThe LakeOptions ({· with indexDir? := some dir})
 | "--git" => do
   let url ← takeOptArg "--git" "Git URL"
   modifyThe LakeOptions ({· with git? := some url})
@@ -1177,6 +1187,19 @@ protected def add : CliM PUnit := do
   noArgsRem do
   Deps.add (← mkLoadConfig opts) spec opts.git? opts.rev?
 
+protected def remove : CliM PUnit := do
+  processOptions lakeOption
+  let name ← takeArg "package"
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  Deps.remove (← mkLoadConfig opts) name
+
+protected def publish : CliM PUnit := do
+  processOptions lakeOption
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  Deps.publish (← loadWorkspace (← mkLoadConfig opts)) opts.tag? opts.indexDir?
+
 protected def outdated : CliM PUnit := do
   processOptions lakeOption
   let opts ← getThe LakeOptions
@@ -1550,6 +1573,8 @@ def lakeCli : (cmd : String) → CliM PUnit
 | "query-kind"          => lake.queryKind
 | "update" | "upgrade"  => lake.update
 | "add"                 => lake.add
+| "remove" | "rm"       => lake.remove
+| "publish"             => lake.publish
 | "outdated"            => lake.outdated
 | "tree"                => lake.tree
 | "resolve-deps"        => lake.resolveDeps

@@ -106,7 +106,9 @@ Lake 端（這個 fork）：
 
 到 v0.6 功能大致齊全；接下來先讓它真的能用（發佈、索引有內容、大專案驗證），再加功能。
 
-### P7 第一次發佈（v0.7）
+### P7 第一次發佈（v0.7）✓
+
+完成，見 [p7-release.md](p7-release.md)。
 
 - push 後讓 CI 跑通，修 Linux（`libLake_shared.so` 重新連結等）。
 - `lake publish --check`：檢查 tag、sha、toolchain 一致，印出索引條目 JSON（給 rupm 用或手動 PR）。

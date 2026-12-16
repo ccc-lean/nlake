@@ -308,7 +308,7 @@ public configuration PackageConfig (p : Name) (n : Name) extends WorkspaceConfig
   If `none` (the default), this will fallback to (in order):
   * The `LAKE_RESTORE_ARTIFACTS` environment variable (if set).
   * The workspace root's `restoreAllArtifacts` configuration (if set and this package is a dependency).
-  * **Lake's default**: `false`.
+  * **Lake's default**: `true` (lake-plus; artifacts are hard-linked, so this costs no space).
   -/
   restoreAllArtifacts? @ restoreAllArtifacts, restoreAllArtifacts? : Option Bool := none
 

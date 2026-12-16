@@ -210,3 +210,59 @@ match_text "├── foo v2.0.0" produced.out
 match_text "└── bar v0.1.0" produced.out
 match_pat "    └── foo v2\.0\.0 \(wants .*1\.0.*\) \(\*\)" produced.out
 popd
+
+echo "# TEST: lake remove (TOML and Lean)"
+pushd h
+test_run remove bar
+no_match_text 'name = "bar"' lakefile.toml
+match_text 'name = "foo"' lakefile.toml
+test_exp "$(jq -r '[.packages[].name] | join(",")' lake-manifest.json)" = "foo"
+test_err "has no \`require\` of 'bar'" remove bar
+popd
+pushd i
+test_run rm bar
+no_match_text 'require bar' lakefile.lean
+match_text 'require foo' lakefile.lean
+popd
+
+echo "# TEST: lake publish checks the release and writes the index entry"
+# a package `baz` with a remote to publish from
+git init -q --bare baz-remote.git
+mkdir baz && pushd baz
+printf 'name = "baz"\nversion = "0.2.0"\ndescription = "a test package"\n[[require]]\nname = "foo"\nversion = "^1.0"\n[[lean_lib]]\nname = "Baz"\n' > lakefile.toml
+echo 'def baz := 1' > Baz.lean
+echo "$TC" > lean-toolchain
+init_git
+git remote add origin "$ROOT/baz-remote.git"
+git push -q origin master
+test_err "no version tag at HEAD" publish
+git tag v0.1.0
+test_err "the package version is 0.2.0, but the tag says 0.1.0" publish
+git tag -d v0.1.0 > /dev/null
+git tag v0.2.0
+test_err "is not on the remote" publish
+git push -q origin v0.2.0
+echo dirty >> Baz.lean
+test_err "uncommitted changes" publish
+git checkout -q Baz.lean
+test_out "\"rev\": \"$(git rev-parse HEAD)\"" publish
+match_text '"version": "^1.0"' produced.out
+match_text "\"toolchain\": \"$TC\"" produced.out
+# into a checkout of the index
+git clone -q "$ROOT/index" "$ROOT/index-checkout"
+test_run publish --index "$ROOT/index-checkout"
+test_exp "$(jq -r '.versions[0].version' "$ROOT/index-checkout/packages/baz.json")" = "0.2.0"
+test_exp "$(jq -r '.repo' "$ROOT/index-checkout/packages/baz.json")" = "$ROOT/baz-remote"
+test_err "already in the index" publish --index "$ROOT/index-checkout"
+popd
+# the published entry resolves
+pushd "$ROOT/index-checkout"
+git add -A; git commit -qm "publish baz 0.2.0"
+popd
+mk_app j '[[require]]
+name = "baz"
+version = "^0.2"'
+pushd j
+LAKE_INDEX_URL="file://$ROOT/index-checkout" test_out "baz: using version 0.2.0" update --keep-toolchain
+popd
+

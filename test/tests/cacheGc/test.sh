@@ -43,6 +43,9 @@ mk_ws b B 2
 echo "# TEST: builds register workspaces and fill the caches"
 pushd a; test_run build; popd
 pushd b; test_run build; popd
+# outputs are also in the build directory (hard links), for tools that read `.lake/build`
+test -f a/.lake/build/lib/lean/A.olean
+test -f a/.lake/packages/dep/.lake/build/lib/lean/Dep.olean
 test_exp "$(ls "$LAKE_REGISTRY_DIR" | wc -l | tr -d ' ')" = 2
 test_exp -d "$LAKE_CACHE_DIR/artifacts"
 ARTS0=$(find "$LAKE_CACHE_DIR/artifacts" -type f | wc -l | tr -d ' ')
