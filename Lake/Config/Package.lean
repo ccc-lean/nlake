@@ -327,6 +327,10 @@ public def id? (self : Package) : Option PkgId :=
 @[inline] public def leanOptions (self : Package) : LeanOptions :=
   .ofArray self.config.leanOptions
 
+/-- The package's `trackEnv` configuration. -/
+@[inline] public def trackEnv (self : Package) : Array String :=
+  self.config.trackEnv
+
 /-- The package's `moreLeanArgs` configuration. -/
 @[inline] public def moreLeanArgs (self : Package) : Array String :=
   self.config.moreLeanArgs

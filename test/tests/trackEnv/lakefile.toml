@@ -1,0 +1,24 @@
+name = "test"
+trackEnv = ["PKG_FLAG"]
+
+[[lean_lib]]
+name = "Tracked"
+trackEnv = ["LIB_FLAG"]
+
+[[lean_lib]]
+name = "Other"
+
+[[lean_exe]]
+name = "exe"
+root = "Main"
+trackEnv = ["EXE_FLAG"]
+
+# External files: an `input_file` the library `needs` is part of its modules' traces.
+[[input_file]]
+name = "data"
+path = "data.txt"
+text = true
+
+[[lean_lib]]
+name = "UsesData"
+needs = ["data"]

@@ -219,6 +219,13 @@ The arguments to pass to `lean` when compiling the library's Lean files.
  self.buildType.leanArgs ++ self.pkg.moreLeanArgs ++ self.config.moreLeanArgs
 
 /--
+The environment variables tracked when building the library's modules:
+the package's `trackEnv` plus the library's `trackEnv`.
+-/
+@[inline] public def trackEnv (self : LeanLib) : Array String :=
+  self.pkg.trackEnv ++ self.config.trackEnv
+
+/--
 The arguments to weakly pass to `lean` when compiling the library's Lean files.
 That is, the package's `weakLeanArgs` plus the library's  `weakLeanArgs`.
 -/

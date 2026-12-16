@@ -736,6 +736,12 @@ def Module.recFetchPreSetup (mod : Module) : FetchM (Job ModulePreSetup) := ensu
     addPureTrace mod.name "Module.name"
     addPureTrace mod.pkg.id? "Package.id?"
     addPureTrace mod.leanArgs "Module.leanArgs"
+    unless mod.trackEnv.isEmpty do
+      let vals ← mod.trackEnv.mapM fun var => do
+        return match (← IO.getEnv var) with
+          | some val => s!"{var}={val}"
+          | none => s!"{var} unset"
+      addPureTrace vals "Module.trackEnv"
     return {
       trace := ← getTrace
       srcFile := input.path

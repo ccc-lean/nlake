@@ -207,6 +207,9 @@ public def dynlibSuffix := "-1"
 @[inline] public def weakLeanArgs (self : Module) : Array String :=
   self.lib.weakLeanArgs
 
+@[inline] public def trackEnv (self : Module) : Array String :=
+  self.lib.trackEnv
+
 @[inline] public def leancArgs (self : Module) : Array String :=
   self.lib.leancArgs
 

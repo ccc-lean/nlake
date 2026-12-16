@@ -71,7 +71,9 @@
 - `lake cache du`：產物快取、git 鏡像、各工作區 `.lake` 的占用。
 - `lake cache gc`：刪掉已不存在的工作區沒用到的產物、鏡像中沒人引用的 keep ref；支援 `--dry-run`。
 
-## P4 外部輸入追蹤（v0.4）
+## P4 外部輸入追蹤（v0.4）✓
+
+完成，見 [p4-external-inputs.md](p4-external-inputs.md)。`trackEnv` 已實作；外部檔案沿用既有的 `input_file` + `needs`（已併入模組 trace），不另加 `extraDepFiles`。
 
 - 套件與 lib 設定加 `trackEnv`（環境變數）、`extraDepFiles`（外部檔案），納入模組 trace。
 - 未設定時 trace 不變。
