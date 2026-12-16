@@ -197,10 +197,13 @@ Returns whether the package should store its artifacts in the Lake artifact cach
 
 If the package has not configured the artifact cache itself through
 {lean}`Package.enableArtifactCache?`, this will default to the workspace configuration.
-If not configured at all, this defaults to {lean}`false`.
+If not configured at all, this defaults to {lean}`true`
+(the fork's default: artifacts are shared across workspaces).
+`LAKE_ARTIFACT_CACHE=read` makes it {lean}`false` for every package.
 -/
 @[inline] public def Package.isArtifactCacheWritable [MonadWorkspace m] (self : Package) : m Bool :=
-  (self.enableArtifactCache? <|> ·.enableArtifactCache? |>.getD false) <$> getWorkspace
+  (fun ws => !ws.lakeEnv.artifactCacheReadOnly &&
+    (self.enableArtifactCache? <|> ws.enableArtifactCache?).getD true) <$> getWorkspace
 
 @[inherit_doc isArtifactCacheWritable, deprecated isArtifactCacheWritable (since := "2026-02-03")]
 public abbrev Package.isArtifactCacheEnabled [MonadWorkspace m] (self : Package) : m Bool :=

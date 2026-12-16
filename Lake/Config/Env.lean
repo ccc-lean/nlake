@@ -42,6 +42,11 @@ public structure Env where
   noCache : Bool
   /-- Whether the Lake artifact cache should be enabled by default (i.e., `LAKE_ARTIFACT_CACHE`). -/
   enableArtifactCache? : Option Bool
+  /--
+  Whether the artifact cache is read but never written (i.e., `LAKE_ARTIFACT_CACHE=read`),
+  whatever the packages configure.
+  -/
+  artifactCacheReadOnly : Bool := false
   /-- Whether to restore all artifacts from the Lake cache by default (i.e., `LAKE_RESTORE_ARTIFACTS`). -/
   restoreAllArtifacts? : Option Bool
   /-- Whether the system cache has been disabled (`LAKE_CACHE_DIR` is set but empty). -/
@@ -73,6 +78,12 @@ public structure Env where
   If `none`, each workspace fetches its own copy of every Git dependency.
   -/
   gitMirrorDir? : Option FilePath := none
+  /--
+  The directory where Lake records the workspaces it has loaded, for
+  {lit}`lake cache du` and {lit}`lake cache gc`. Customized by `LAKE_REGISTRY_DIR`
+  (empty disables it); defaults to `~/.cache/lake/workspaces`.
+  -/
+  registryDir? : Option FilePath := none
   /-- The path to the system Lake configuration (i.e., `LAKE_CONFIG`). -/
   lakeConfig? : Option FilePath
   /-- The authentication key for cache uploads (i.e., `LAKE_CACHE_KEY`). -/
@@ -183,16 +194,19 @@ public def compute
   let toolchain ← computeToolchain
   let userHome? ← getUserHome?
   let offline := (offline <|> (← IO.getEnv "LAKE_OFFLINE").bind envToBool?).getD false
+  let artifactCacheVar? := ← IO.getEnv "LAKE_ARTIFACT_CACHE"
   addCacheDirs userHome? toolchain {
     lake, lean, elan?,
     pkgUrlMap := ← computePkgUrlMap
     reservoirApiUrl := ← getUrlD "RESERVOIR_API_URL" s!"{reservoirBaseUrl}/v1"
     -- Offline mode implies no downloads of build caches.
     noCache := offline || (noCache <|> (← IO.getEnv "LAKE_NO_CACHE").bind envToBool?).getD false
-    enableArtifactCache? := (← IO.getEnv "LAKE_ARTIFACT_CACHE").bind envToBool?
+    enableArtifactCache? := artifactCacheVar?.bind envToBool?
+    artifactCacheReadOnly := artifactCacheVar? == some "read"
     restoreAllArtifacts? := (← IO.getEnv "LAKE_RESTORE_ARTIFACTS").bind envToBool?
     offline
     gitMirrorDir? := ← computeGitMirrorDir userHome?
+    registryDir? := ← computeRegistryDir userHome?
     lakeConfig? := (← IO.getEnv "LAKE_CONFIG") <|> userHome?.map (· / ".lake" / "config.toml" |>.toString)
     cacheKey? := (← IO.getEnv "LAKE_CACHE_KEY").map (·.trimAscii.copy)
     cacheArtifactEndpoint? := (← IO.getEnv "LAKE_CACHE_ARTIFACT_ENDPOINT").map normalizeUrl
@@ -225,6 +239,10 @@ where
     if let some dir ← IO.getEnv "LAKE_GIT_MIRROR_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
     return (· / "lake" / "git") <$> (← getSystemCacheHomeAux? userHome?)
+  computeRegistryDir userHome? : BaseIO (Option FilePath) := do
+    if let some dir ← IO.getEnv "LAKE_REGISTRY_DIR" then
+      return if dir.isEmpty then none else some ⟨dir⟩
+    return (· / "lake" / "workspaces") <$> (← getSystemCacheHomeAux? userHome?)
   computePkgUrlMap := do
     let some urlMapStr ← IO.getEnv "LAKE_PKG_URL_MAP" | return {}
     match Json.parse urlMapStr |>.bind fromJson? with
@@ -319,6 +337,7 @@ public def baseVars (env : Env) : Array (String × Option String)  :=
     ("LAKE_NO_CACHE", toString env.noCache),
     ("LAKE_OFFLINE", toString env.offline),
     ("LAKE_GIT_MIRROR_DIR", if let some dir := env.gitMirrorDir? then dir.toString else ""),
+    ("LAKE_REGISTRY_DIR", if let some dir := env.registryDir? then dir.toString else ""),
     ("LAKE_CACHE_KEY", env.cacheKey?),
     ("LAKE_CACHE_ARTIFACT_ENDPOINT", env.cacheArtifactEndpoint?),
     ("LAKE_CACHE_REVISION_ENDPOINT", env.cacheRevisionEndpoint?),
@@ -333,7 +352,8 @@ public def baseVars (env : Env) : Array (String × Option String)  :=
 public def vars (env : Env) : Array (String × Option String)  :=
   let vars := env.baseVars ++ #[
     ("LAKE_CACHE_DIR", if let some cache := env.lakeCache? then cache.dir.toString else ""),
-    ("LAKE_ARTIFACT_CACHE", if let some b := env.enableArtifactCache? then toString b else ""),
+    ("LAKE_ARTIFACT_CACHE", some <| if env.artifactCacheReadOnly then "read"
+      else if let some b := env.enableArtifactCache? then toString b else ""),
     ("LAKE_RESTORE_ARTIFACTS", if let some b := env.restoreAllArtifacts? then toString b else ""),
     ("LEAN_PATH", some env.leanPath.toString),
     ("LEAN_SRC_PATH", some env.leanSrcPath.toString),

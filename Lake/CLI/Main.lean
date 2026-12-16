@@ -19,6 +19,7 @@ import Lake.Build.Target.Fetch
 import Lake.Load.Package
 import Lake.Load.Workspace
 import Lake.Load.Toml
+import Lake.CLI.CacheGc
 import Lake.Util.IO
 import Lake.Util.Git
 import Lake.Util.MainM
@@ -69,6 +70,10 @@ public structure LakeOptions where
   ansiMode : AnsiMode := .auto
   outFormat : OutFormat := .text
   offline : Bool := false
+  /-- Whether `lake cache gc` only reports what it would remove (via `--dry-run`). -/
+  dryRun : Bool := false
+  /-- Minimum age in days of what `lake cache gc` removes (via `--older-than`). -/
+  olderThanDays : Nat := 30
   outputsFile? : Option FilePath := none
   overwrite? : Option Bool := none
   forceDownload : Bool := false
@@ -316,6 +321,11 @@ def lakeLongOption : (opt : String) → CliM PUnit
 | "--try-cache"   => modifyThe LakeOptions ({· with noCache := false})
 | "--rehash"      => modifyThe LakeOptions ({· with trustHash := false})
 | "--offline"     => modifyThe LakeOptions ({· with offline := true})
+| "--dry-run"     => modifyThe LakeOptions ({· with dryRun := true})
+| "--older-than"  => do
+  let some n ← (·.toNat?) <$> takeOptArg "--older-than" "number of days"
+    | error "`--older-than` expects a number of days"
+  modifyThe LakeOptions ({· with olderThanDays := n})
 | "--wfail"       => modifyThe LakeOptions ({· with failLv := .warning})
 | "--iofail"      => modifyThe LakeOptions ({· with failLv := .info})
 | "--no-overwrite" => modifyThe LakeOptions ({· with overwrite? := some false})
@@ -978,6 +988,18 @@ protected def clean : CliM PUnit := do
       error "no cache to delete; no workspace configuration found and no system cache detected"
   removeDirAllIfExists dir
 
+protected def du : CliM PUnit := do
+  processOptions lakeOption
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  CacheGc.du (← opts.computeEnv)
+
+protected def gc : CliM PUnit := do
+  processOptions lakeOption
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  CacheGc.gc (← opts.computeEnv) opts.olderThanDays opts.dryRun
+
 protected def help : CliM PUnit := do
   IO.println <| helpCache <| ← takeArgD ""
 
@@ -991,6 +1013,8 @@ def cacheCli : (cmd : String) → CliM PUnit
 | "unstage"     => cache.unstage
 | "put-staged"  => cache.putStaged
 | "clean"       => cache.clean
+| "du"          => cache.du
+| "gc"          => cache.gc
 | "services"    => cache.services
 | "help"        => cache.help
 | cmd           => throw <| CliError.unknownCommand cmd

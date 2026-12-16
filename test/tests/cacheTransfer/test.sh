@@ -3,6 +3,8 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Mac Malone, Claude Code
 source ../common.sh
+# cache test: let the configuration decide (common.sh makes the cache read-only)
+unset LAKE_ARTIFACT_CACHE
 
 ./clean.sh
 
@@ -464,9 +466,10 @@ test_artifacts "$NUM_ARTS"
 test_run build Test --no-build
 
 # Verify a build does not fetch from a `downloadCacheService` without a writable artifact cache
+# (lake-plus: the artifact cache is writable by default, so disable it explicitly)
 test_run -f reservoir-dep.toml update
 : > "$SERVER_LOG"
-test_not_out 'optArtifactCache' -f reservoir-dep.toml -v build @service-dep/Dep
+LAKE_ARTIFACT_CACHE=false test_not_out 'optArtifactCache' -f reservoir-dep.toml -v build @service-dep/Dep
 no_match_text "GET" "$SERVER_LOG"
 
 # Verify transfers through cache services declared by packages:

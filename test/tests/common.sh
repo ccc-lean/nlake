@@ -10,6 +10,18 @@ echo "ELAN=$ELAN"
 LAKE=${LAKE:-lake}
 echo "LAKE=$LAKE"
 
+# lake-plus state
+# `run_test.sh` gives each test its own state (see there); do the same when a
+# test is run directly. Under `lake env` the user's settings would apply.
+if [ -z "${LAKE_TEST_STATE:-}" ]; then
+  LAKE_TEST_STATE=$(mktemp -d "${TMPDIR:-/tmp}/lake-plus-test.XXXXXX")
+  trap 'rm -rf "$LAKE_TEST_STATE"' EXIT
+  export LAKE_CACHE_DIR="$LAKE_TEST_STATE/cache"
+  export LAKE_GIT_MIRROR_DIR="$LAKE_TEST_STATE/git"
+  export LAKE_REGISTRY_DIR="$LAKE_TEST_STATE/workspaces"
+  export LAKE_ARTIFACT_CACHE=read
+fi
+
 # Platform-specific configuration
 
 OS="${OS:-}"

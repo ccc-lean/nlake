@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 source ../common.sh
+# cache test: let the configuration decide (common.sh makes the cache read-only)
+unset LAKE_ARTIFACT_CACHE
 
 ./clean.sh
 

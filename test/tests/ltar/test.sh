@@ -69,6 +69,9 @@ echo -n $STALE_HASH > $OLEAN_HASH_FILE
 LAKE_ARTIFACT_CACHE=true test_err "failed to cache artifact" build +Test --no-build -v
 check_olean_hash
 
+# From here on, let `restoreAll.toml` enable the cache (common.sh makes it read-only)
+unset LAKE_ARTIFACT_CACHE
+
 # Test caching an `ltar` through `-o` (with `restoreAllArtifacts = true`)
 # This tests caching the ltar from within `Module.packLtar`
 rm -rf .lake/cache .lake/build
@@ -116,6 +119,8 @@ rm -rf .lake/build
 LAKE_ARTIFACT_CACHE=true test_run build +Test:ltar -v
 test_exp -f .lake/build/lib/lean/Test.olean # forces restore
 test_exp -f .lake/build/ir/Test.ltar
+
+export LAKE_ARTIFACT_CACHE=read # back to a cache that is read but not written
 
 # `--old` must not restore from a hash-stripped archive: it has no stored hash,
 # so unpacking would stamp the trace with an input hash `--old` cannot trust.

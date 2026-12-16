@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 source ../common.sh
+# cache test: let the configuration decide (common.sh makes the cache read-only)
+unset LAKE_ARTIFACT_CACHE
 NO_BUILD_CODE=3
 
 ./clean.sh
@@ -28,10 +30,15 @@ dep-only (from dep)
 EOF
 ) -f dep.toml cache services
 
-# Verify packages without `enableArtifactCache` do not use the cache by default
-test_run build -f unset.toml Test:static
+# Verify packages without `enableArtifactCache` use the cache by default
+# (lake-plus: the artifact cache is writable unless disabled)
+(unset LAKE_ARTIFACT_CACHE; test_run build -f unset.toml Test:static)
+test_exp -d "$CACHE_DIR"
+./clean.sh
+# Verify `LAKE_ARTIFACT_CACHE=read` does not write the cache
+LAKE_ARTIFACT_CACHE=read test_run build -f unset.toml Test:static
 test_exp ! -d "$CACHE_DIR"
-# Verify they also do not if `LAKE_ARTIFACT_CACHE` is set to `false`
+# Verify they do not if `LAKE_ARTIFACT_CACHE` is set to `false`
 LAKE_ARTIFACT_CACHE=false test_run build -f unset.toml Test:static
 test_exp ! -d "$CACHE_DIR"
 # Verify packages with `enableArtifactCache` set to `false``

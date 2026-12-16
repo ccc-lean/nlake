@@ -140,7 +140,7 @@ public def enableArtifactCache (ws : Workspace) : Bool :=
 
 /-- Whether the Lake artifact cache should is enabled for workspace's root package. -/
 public def isRootArtifactCacheWritable (ws : Workspace) : Bool :=
-  ws.enableArtifactCache?.getD false
+  !ws.lakeEnv.artifactCacheReadOnly && ws.enableArtifactCache?.getD true
 
 /-- Whether the Lake artifact cache should is enabled for workspace's root package. -/
 @[deprecated isRootArtifactCacheWritable (since := "2026-02-03")]
@@ -419,7 +419,8 @@ to run executables.
 public def augmentedEnvVars (self : Workspace) : Array (String × Option String) :=
   let vars := self.lakeEnv.baseVars ++ #[
     ("LAKE_CACHE_DIR", some self.lakeCache.dir.toString),
-    ("LAKE_ARTIFACT_CACHE", if let some b := self.enableArtifactCache? then toString b else ""),
+    ("LAKE_ARTIFACT_CACHE", some <| if self.lakeEnv.artifactCacheReadOnly then "read"
+      else if let some b := self.enableArtifactCache? then toString b else ""),
     ("LAKE_RESTORE_ARTIFACTS", if let some b := self.restoreAllArtifacts? then toString b else ""),
     ("LEAN_PATH", some self.augmentedLeanPath.toString),
     ("LEAN_SRC_PATH", some self.augmentedLeanSrcPath.toString),

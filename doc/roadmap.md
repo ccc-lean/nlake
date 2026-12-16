@@ -62,7 +62,9 @@
 - `.lake/update.lock` 防止兩個 update 同時執行。
 - 測試：`tests/lake/tests/updateRollback`（不存在的 repo 讓 update 中途失敗，確認狀態完全還原；並行 update 等待鎖）。
 
-## P3 快取管理（v0.3）
+## P3 快取管理（v0.3）✓
+
+完成，見 [p3-cache-management.md](p3-cache-management.md)。gc 改以「現存工作區 build trace 提到的產物」加上連結數與時間判斷。
 
 - 產物快取寫入預設開啟。
 - 每次建置把工作區登記到 `~/.cache/lake/workspaces`。

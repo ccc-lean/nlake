@@ -667,6 +667,8 @@ COMMANDS:
   put <mappings>        upload build outputs to a remote cache
   add <mappings>        add input-to-output mappings to the Lake cache
   clean                 removes ALL from the local Lake cache
+  du                    show the space used by caches, mirrors, and workspaces
+  gc                    remove cache data no workspace uses anymore
   services              print configured remote cache services
 
 STAGING COMMANDS:
@@ -860,6 +862,37 @@ USAGE:
 Deletes the configured Lake cache directory. If a workspace configuration
 exists, this will delete the cache directory it uses. Otherwise, it will
 delete the default Lake cache directory for the system."
+
+def helpCacheDu :=
+"Show the disk space used by Lake's shared caches and workspaces
+
+USAGE:
+  lake cache du
+
+Lists the size of the artifact cache, of each shared Git mirror
+(see `LAKE_GIT_MIRROR_DIR`), and of the `.lake` directory of every workspace
+Lake has loaded (see `LAKE_REGISTRY_DIR`). Hard-linked files count once:
+artifacts shared between the cache and workspaces count toward the cache."
+
+def helpCacheGc :=
+"Remove cache data that no workspace uses anymore
+
+USAGE:
+  lake cache gc [--dry-run] [--older-than=<days>]
+
+OPTIONS:
+  --dry-run             only report what would be removed
+  --older-than=<days>   minimum age of removed artifacts (default: 30; 0: any)
+
+Removes:
+  * registry entries of workspaces that no longer exist;
+  * Git mirror refs for commits no live workspace locks or checks out,
+    and mirrors left with no refs;
+  * artifacts no workspace hard-links, older than the given age, and not
+    named by a recent mapping, together with mappings naming them.
+
+A workspace not in the registry (e.g., not loaded since the registry existed)
+does not protect mirror commits; Lake fetches them again when needed."
 
 def helpCacheServices :=
 "Print configured remote cache services
@@ -1056,6 +1089,8 @@ public def helpCache : (cmd : String) → String
 | "unstage"             => helpCacheUnstage
 | "put-staged"          => helpCachePutStaged
 | "clean"               => helpCacheClean
+| "du"                  => helpCacheDu
+| "gc"                  => helpCacheGc
 | "services"            => helpCacheServices
 | _                     => helpCacheCli
 
