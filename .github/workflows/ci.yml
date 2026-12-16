@@ -18,10 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-24.04]
+        os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             src/lake
@@ -46,7 +46,7 @@ jobs:
           git config --global user.name ci; git config --global user.email ci@example.invalid
           git config --global init.defaultBranch master
           doc/ccc-claude/test-all.sh "$RUNNER_TEMP/lean4-lakeplus/bin/lake" "$RUNNER_TEMP/results"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results-${{ matrix.os }}
@@ -54,7 +54,7 @@ jobs:
       - name: Package
         if: startsWith(github.ref, 'refs/tags/')
         run: doc/ccc-claude/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: dist-${{ matrix.os }}
@@ -67,7 +67,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           merge-multiple: true

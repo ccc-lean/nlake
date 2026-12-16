@@ -102,7 +102,38 @@ Lake 端（這個 fork）：
 - manifest 記錄解析結果（名稱、版本、sha、索引來源），`lake update` 只在 semver 範圍內升級。
 - 預建產物：從該版本的 GitHub Release 下載（沿用 Lake 既有的 cloud release 機制）。
 
-## P7 與 ruolean 整合（v0.7，選做）
+## 之後的版本（不含 ruolean）
+
+到 v0.6 功能大致齊全；接下來先讓它真的能用（發佈、索引有內容、大專案驗證），再加功能。
+
+### P7 第一次發佈（v0.7）
+
+- push 後讓 CI 跑通，修 Linux（`libLake_shared.so` 重新連結等）。
+- `lake publish --check`：檢查 tag、sha、toolchain 一致，印出索引條目 JSON（給 rupm 用或手動 PR）。
+- `lake remove <pkg>`。
+- `ccc-lean/index` 放入第一批套件（batteries、aesop、Qq、plausible、ProofWidgets…）。
+- 發佈 `v4.37.0-lakeplus.1`。
+- 完成標準：乾淨的機器上 `elan toolchain install ccc-lean/lean4:…` 後 `lake add batteries && lake build` 成功。
+
+### P8 實戰驗證與可攜性（v0.8）
+
+- 另外 clone 一份 mathlib，用 lake-plus 跑 update／build／cache get，量測並修 bug。
+- `cache du`／`gc` 改用 Lean 實作，不依賴 `du`、`find`（Windows 可用）。
+
+### P9 預建產物（v0.9）
+
+- 索引條目記錄預建產物來源（依 Lean 版本與平台），`lake update` 後自動下載 `.olean`，沿用 Lake 的快取服務機制。
+- 完成標準：依賴 batteries 的新專案第一次建置時不重編 batteries。
+
+### P10 版本求解（v0.10）
+
+- PubGrub 式回溯求解：找出同時滿足所有範圍的版本組合；無解時說明衝突來源。
+
+### P11 跟進新版 Lean（v0.11）
+
+- CI 自動 rebase 到新的 Lean release，同時發佈多個 Lean 版本的 lake-plus。Lean 出新版時可提前做。
+
+## 與 ruolean 整合（選做，暫不排入）
 
 - `lake exe` 可改用 ruolean 直接 JIT 執行 `.olean` 的 IR，跳過 C 編譯與連結（對應官方 RFC #5238）。
 

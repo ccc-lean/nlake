@@ -10,12 +10,14 @@ set -euo pipefail
 
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 ELAN_HOME=${ELAN_HOME:-$HOME/.elan}
-BASE=${BASE_TOOLCHAIN:-leanprover--lean4---v4.37.0}
+# Either elan's name (`leanprover/lean4:v4.37.0`) or its directory name.
+BASE=${BASE_TOOLCHAIN:-leanprover/lean4:v4.37.0}
+BASE=${BASE//\//--}; BASE=${BASE//:/---}
 NAME=${NAME:-lean4-lakeplus}
 DST=${DST:-$HOME/.local/share/$NAME}
 SRC="$ELAN_HOME/toolchains/$BASE"
 
-[ -d "$SRC" ] || { echo "base toolchain not found: $SRC (run: elan toolchain install ${BASE//---/:})" >&2; exit 1; }
+[ -d "$SRC" ] || { echo "base toolchain not found: $SRC (run: elan toolchain install ${BASE_TOOLCHAIN:-leanprover/lean4:v4.37.0})" >&2; exit 1; }
 
 echo "# building Lake"
 # The Lake package is built as `bootstrap` (like Lean core), which compiles C files
@@ -62,12 +64,10 @@ elif [ "$(uname)" = Linux ]; then
   OBJS=$(find "$BUILD/ir/Lake" "$BUILD/ir/LeanExport" "$BUILD/ir/Lake.c.o.export" \
     -name '*.c.o.export')
   LEANSHARED=$(cd "$DST/lib/lean" && ls libleanshared*.so | sed 's/^lib\(.*\)\.so$/-l\1/')
-  # Symbols of the C++ runtime and of Lean's own libraries resolve when loaded into
-  # `lean` (shared objects may have undefined symbols on Linux).
+  # `leanc` supplies the sysroot and flags, as when Lake links shared libraries itself.
   # shellcheck disable=SC2086
-  "$DST/bin/clang" -shared -o "$DST/lib/lean/libLake_shared.so" $OBJS \
-    --sysroot "$DST" -L "$DST/lib/lean" -L "$DST/lib" -L "$DST/lib/glibc" -fuse-ld=lld \
-    -Wl,-soname,libLake_shared.so -lInit_shared $LEANSHARED
+  "$DST/bin/leanc" -shared -o "$DST/lib/lean/libLake_shared.so" $OBJS \
+    -L "$DST/lib/lean" -Wl,-soname,libLake_shared.so -lInit_shared $LEANSHARED
 else
   echo "warning: libLake_shared not relinked on this platform" >&2
 fi
