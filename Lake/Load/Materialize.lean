@@ -13,6 +13,7 @@ import Lake.Util.Git
 import Lake.Util.GitMirror
 import Lake.Util.IO
 import Lake.Reservoir
+import Lake.Load.Index
 
 set_option doc.verso true
 
@@ -268,8 +269,7 @@ public def Dependency.materialize
       materializeGit dep.prettyName (relPkgsDir / dep.dirName) url repoUrl inputRev? subDir?
   else
     if dep.scope.isEmpty then
-      error s!"{dep.prettyName}: ill-formed dependency: \
-        dependency is missing a source and is missing a scope for Reservoir"
+      return ← materializeFromIndex
     if lakeEnv.offline then
       error s!"{dep.fullName}: cannot look up the package on Reservoir offline; \
         run Lake once without `--offline` (or `LAKE_OFFLINE`), or give it a Git source"
@@ -299,6 +299,35 @@ public def Dependency.materialize
       materializeGit pkg.fullName relPkgDir url (githubUrl?.getD "") rev? subDir?
     | _ => error s!"{pkg.fullName}: Git source not found on Reservoir"
 where
+  /-- Resolves a requirement with no source and no scope from the rupm package index. -/
+  materializeFromIndex : LoggerIO MaterializedDep := do
+    let some url := lakeEnv.indexUrl?
+      | error s!"{dep.prettyName}: ill-formed dependency: dependency is missing a source, \
+        and the package index is disabled (`LAKE_INDEX_URL` is empty)"
+    let index ← Index.update lakeEnv url
+    let some pkg ← Index.readPackage? index dep.prettyName
+      | error s!"{dep.prettyName}: package not found in the package index {url}; \
+        give it a Git source (`git = \"...\"`) or a Reservoir scope"
+    let relPkgDir := relPkgsDir / dep.dirName
+    match dep.version with
+    | .git rev =>
+      materializeGit dep.prettyName relPkgDir pkg.repo "" (some rev) none
+    | ver =>
+      let range? := match ver with | .ver r => some r | _ => none
+      let rangeStr := range?.map toString |>.getD "*"
+      let some (v, compatible) := Index.select pkg range? Lean.versionString
+        | error s!"{dep.prettyName}: no version matching `{rangeStr}` in the package index {url}"
+      unless compatible do
+        logWarning s!"{dep.prettyName}: no version matching `{rangeStr}` is built for \
+          Lean {Lean.versionString}; using {v.version} (built for {v.toolchain})"
+      logInfo s!"{dep.prettyName}: using version {v.version} ({v.tag} at {(v.rev.take 10).copy})"
+      let mat ← materializeGit dep.prettyName relPkgDir pkg.repo "" (some v.rev) v.subDir?
+      let head ← GitRepo.getHeadRevision ⟨wsDir / relPkgDir⟩
+      unless head == v.rev do
+        error s!"{dep.prettyName}: checked out {head}, but the package index \
+          lists {v.rev} for version {v.version}"
+      return {mat with manifestEntry := {mat.manifestEntry with
+        version? := some v.version.toString, index? := some url}}
   materializeGit name relPkgDir gitUrl remoteUrl inputRev? subDir? : LoggerIO MaterializedDep := do
     let gitDir := wsDir / relPkgDir
     let repo := GitRepo.mk gitDir

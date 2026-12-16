@@ -17,6 +17,9 @@ export LAKE_CACHE_DIR="$LAKE_TEST_STATE/cache"
 export LAKE_GIT_MIRROR_DIR="$LAKE_TEST_STATE/git"
 export LAKE_REGISTRY_DIR="$LAKE_TEST_STATE/workspaces"
 export LAKE_ARTIFACT_CACHE=read
+# No package index unless a test sets one (the default one is on the network).
+export LAKE_INDEX_URL=
+export LAKE_INDEX_DIR="$LAKE_TEST_STATE/index"
 
 # Run the test
 TEST_DIR="$1"; shift

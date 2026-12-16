@@ -94,6 +94,10 @@ public structure PackageEntry where
   /-- The relative path within the package directory to the Lake manifest file. -/
   manifestFile? : Option FilePath := none
   src : PackageEntrySrc
+  /-- The version chosen from the package index, for a dependency resolved from it. -/
+  version? : Option String := none
+  /-- The package index the version was chosen from. -/
+  index? : Option String := none
   deriving Inhabited
 
 namespace PackageEntry
@@ -120,6 +124,11 @@ public protected def toJson (entry : PackageEntry) : Json :=
         ("inputRev", toJson inputRev?),
         ("subDir", toJson subDir?),
       ]
+  let fields :=
+    match entry.version?, entry.index? with
+    | some ver, some index => fields.append [("version", toJson ver), ("index", toJson index)]
+    | some ver, none => fields.append [("version", toJson ver)]
+    | _, _ => fields
   Json.mkObj fields
 
 public instance : ToJson PackageEntry := ⟨PackageEntry.toJson⟩
@@ -147,9 +156,11 @@ public protected def fromJson? (json : Json) : Except String PackageEntry := do
         return .git url rev inputRev? subDir?
       | _ =>
         throw s!"unknown package entry type '{type}'"
+    let version? ← obj.get? "version"
+    let index? ← obj.get? "index"
     return {
       name, scope, inherited
-      configFile, manifestFile? := manifestFile, src
+      configFile, manifestFile? := manifestFile, src, version?, index?
       : PackageEntry
     }
   catch e =>

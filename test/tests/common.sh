@@ -20,6 +20,8 @@ if [ -z "${LAKE_TEST_STATE:-}" ]; then
   export LAKE_GIT_MIRROR_DIR="$LAKE_TEST_STATE/git"
   export LAKE_REGISTRY_DIR="$LAKE_TEST_STATE/workspaces"
   export LAKE_ARTIFACT_CACHE=read
+  export LAKE_INDEX_URL=
+  export LAKE_INDEX_DIR="$LAKE_TEST_STATE/index"
 fi
 
 # Platform-specific configuration

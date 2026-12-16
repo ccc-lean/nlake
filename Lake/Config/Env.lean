@@ -22,6 +22,9 @@ user-specified CLI options and the process environment.
 
 namespace Lake
 
+/-- The default rupm package index (see `doc/ccc-claude/index-format.md`). -/
+public def defaultIndexUrl : String := "https://github.com/ccc-lean/index"
+
 /-- A Lake environment. -/
 public structure Env where
   /-- The Lake installation of the environment. -/
@@ -85,6 +88,13 @@ public structure Env where
   (empty disables it); defaults to `~/.cache/lake/workspaces`.
   -/
   registryDir? : Option FilePath := none
+  /--
+  The Git URL of the rupm package index (i.e., `LAKE_INDEX_URL`; empty disables it).
+  Requirements with a version but no source or scope are resolved from it.
+  -/
+  indexUrl? : Option String := none
+  /-- Where Lake keeps its clones of package indices (i.e., `LAKE_INDEX_DIR`). -/
+  indexDir? : Option FilePath := none
   /-- The path to the system Lake configuration (i.e., `LAKE_CONFIG`). -/
   lakeConfig? : Option FilePath
   /-- The authentication key for cache uploads (i.e., `LAKE_CACHE_KEY`). -/
@@ -208,6 +218,8 @@ public def compute
     offline
     gitMirrorDir? := ← computeGitMirrorDir userHome?
     registryDir? := ← computeRegistryDir userHome?
+    indexUrl? := ← computeIndexUrl
+    indexDir? := ← computeIndexDir userHome?
     lakeConfig? := (← IO.getEnv "LAKE_CONFIG") <|> userHome?.map (· / ".lake" / "config.toml" |>.toString)
     cacheKey? := (← IO.getEnv "LAKE_CACHE_KEY").map (·.trimAscii.copy)
     cacheArtifactEndpoint? := (← IO.getEnv "LAKE_CACHE_ARTIFACT_ENDPOINT").map normalizeUrl
@@ -240,6 +252,14 @@ where
     if let some dir ← IO.getEnv "LAKE_GIT_MIRROR_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
     return (· / "lake" / "git") <$> (← getSystemCacheHomeAux? userHome?)
+  computeIndexUrl : BaseIO (Option String) := do
+    if let some url ← IO.getEnv "LAKE_INDEX_URL" then
+      return if url.isEmpty then none else some url
+    return some defaultIndexUrl
+  computeIndexDir userHome? : BaseIO (Option FilePath) := do
+    if let some dir ← IO.getEnv "LAKE_INDEX_DIR" then
+      return if dir.isEmpty then none else some ⟨dir⟩
+    return (· / "lake" / "index") <$> (← getSystemCacheHomeAux? userHome?)
   computeRegistryDir userHome? : BaseIO (Option FilePath) := do
     if let some dir ← IO.getEnv "LAKE_REGISTRY_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
@@ -339,6 +359,8 @@ public def baseVars (env : Env) : Array (String × Option String)  :=
     ("LAKE_OFFLINE", toString env.offline),
     ("LAKE_GIT_MIRROR_DIR", if let some dir := env.gitMirrorDir? then dir.toString else ""),
     ("LAKE_REGISTRY_DIR", if let some dir := env.registryDir? then dir.toString else ""),
+    ("LAKE_INDEX_URL", env.indexUrl?.getD ""),
+    ("LAKE_INDEX_DIR", if let some dir := env.indexDir? then dir.toString else ""),
     ("LAKE_CACHE_KEY", env.cacheKey?),
     ("LAKE_CACHE_ARTIFACT_ENDPOINT", env.cacheArtifactEndpoint?),
     ("LAKE_CACHE_REVISION_ENDPOINT", env.cacheRevisionEndpoint?),

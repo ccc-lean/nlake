@@ -36,6 +36,9 @@ COMMANDS:
   env <cmd> <args>...   execute a command in Lake's environment
   lean <file>           elaborate a Lean file in Lake's context
   update                update dependencies and save them to the manifest
+  add <pkg>[@<range>]   add a dependency to the configuration and resolve it
+  outdated              list dependencies with newer versions in the index
+  tree                  print the dependency tree
   pack                  pack build artifacts into an archive for distribution
   unpack                unpack build artifacts from an distributed archive
   upload <tag>          upload build artifacts to a GitHub release
@@ -203,6 +206,44 @@ default targets configured. Errors (with code 1) otherwise.
 Does NOT verify that the configured default targets are valid.
 It merely verifies that some are specified.
 "
+
+def helpAdd :=
+"Add a dependency to the root package
+
+USAGE:
+  lake add <package>[@<version range>]
+  lake add <package> --git <url> [--rev <revision>]
+
+Adds a `require` to the root package's configuration file (`lakefile.toml`
+or `lakefile.lean`) and resolves it with `lake update <package>`.
+
+Without `--git`, the package comes from the rupm package index (`LAKE_INDEX_URL`).
+Without a version range, the requirement is `^` of the newest version built
+for the current Lean version, as with `cargo add`.
+
+EXAMPLES:
+  lake add batteries             # e.g., version = \"^4.37.0\"
+  lake add batteries@~4.37
+  lake add mylib --git https://github.com/me/mylib --rev main"
+
+def helpOutdated :=
+"List dependencies with newer versions
+
+USAGE:
+  lake outdated
+
+For each dependency resolved from the package index, prints the locked version,
+the newest version in the required range built for the current Lean version
+(what `lake update` would choose), and the newest version overall."
+
+def helpTree :=
+"Print the dependency tree
+
+USAGE:
+  lake tree
+
+Prints the root package's dependencies and theirs, with the version or Git
+revision locked in the manifest. A package already shown is marked `(*)`."
 
 def helpUpdate :=
 "Update dependencies and save them to the manifest
@@ -1101,6 +1142,9 @@ public def help : (cmd : String) → String
 | "check-build"         => helpCheckBuild
 | "query"               => helpQuery
 | "update" | "upgrade"  => helpUpdate
+| "add"                 => helpAdd
+| "outdated"            => helpOutdated
+| "tree"                => helpTree
 | "pack"                => helpPack
 | "unpack"              => helpUnpack
 | "upload"              => helpUpload

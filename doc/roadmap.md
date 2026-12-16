@@ -82,7 +82,9 @@
 
 完成，見 [p5-stabilize.md](p5-stabilize.md)：`gc` 與建置／更新互鎖（flock）、CI（macOS＋Linux）、elan 可直接安裝的 release、跟進上游的流程。
 
-## P6 rupm 索引與 semver 依賴（v0.6）
+## P6 rupm 索引與 semver 依賴（v0.6）✓
+
+Lake 端完成，見 [p6-index.md](p6-index.md)；索引格式見 [index-format.md](index-format.md)。另加了 `lake add`、`lake outdated`、`lake tree`。rupm 端（`rupm publish`、索引 repo）尚待實作。
 
 rupm 只做索引，不集中存放套件：原始碼留在 GitHub，rupm 記錄「哪個名稱的哪個版本在哪個 repo 的哪個 commit」。
 

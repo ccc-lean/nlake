@@ -20,6 +20,7 @@ import Lake.Load.Package
 import Lake.Load.Workspace
 import Lake.Load.Toml
 import Lake.CLI.CacheGc
+import Lake.CLI.Deps
 import Lake.Util.IO
 import Lake.Util.Git
 import Lake.Util.MainM
@@ -74,6 +75,8 @@ public structure LakeOptions where
   dryRun : Bool := false
   /-- Minimum age in days of what `lake cache gc` removes (via `--older-than`). -/
   olderThanDays : Nat := 30
+  /-- The Git source of the package `lake add` adds (via `--git`). -/
+  git? : Option String := none
   outputsFile? : Option FilePath := none
   overwrite? : Option Bool := none
   forceDownload : Bool := false
@@ -357,6 +360,9 @@ def lakeLongOption : (opt : String) → CliM PUnit
   if toolchain.length > 256 then
     error "invalid toolchain version; toolchain is expected to be at most 256 characters long"
   modifyThe LakeOptions ({· with toolchain? := some toolchain})
+| "--git" => do
+  let url ← takeOptArg "--git" "Git URL"
+  modifyThe LakeOptions ({· with git? := some url})
 | "--rev" => do
   let rev ← takeOptArg "--rev" "Git revision"
   modifyThe LakeOptions ({· with rev? := some rev})
@@ -1164,6 +1170,25 @@ protected def update : CliM PUnit := do
   let toUpdate := (← getArgs).foldl (·.insert <| stringToLegalOrSimpleName ·) {}
   updateManifest config toUpdate
 
+protected def add : CliM PUnit := do
+  processOptions lakeOption
+  let spec ← takeArg "package"
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  Deps.add (← mkLoadConfig opts) spec opts.git? opts.rev?
+
+protected def outdated : CliM PUnit := do
+  processOptions lakeOption
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  Deps.outdated (← loadWorkspace (← mkLoadConfig opts))
+
+protected def tree : CliM PUnit := do
+  processOptions lakeOption
+  let opts ← getThe LakeOptions
+  noArgsRem do
+  Deps.tree (← loadWorkspace (← mkLoadConfig opts))
+
 protected def pack : CliM PUnit := do
   processOptions lakeOption
   let file? ← takeArg?
@@ -1524,6 +1549,9 @@ def lakeCli : (cmd : String) → CliM PUnit
 | "query"               => lake.query
 | "query-kind"          => lake.queryKind
 | "update" | "upgrade"  => lake.update
+| "add"                 => lake.add
+| "outdated"            => lake.outdated
+| "tree"                => lake.tree
 | "resolve-deps"        => lake.resolveDeps
 | "pack"                => lake.pack
 | "unpack"              => lake.unpack

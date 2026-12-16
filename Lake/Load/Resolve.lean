@@ -614,6 +614,22 @@ def Package.runPostUpdateHooks (pkg : Package) : LakeT LoggerIO PUnit := do
   pkg.postUpdateHooks.forM fun hook => hook.get.fn pkg
 
 /--
+Warns about packages that require a version range of a dependency that the
+version chosen from the package index (by whichever package was resolved first,
+usually the root) does not satisfy. Lake uses one version of each package.
+-/
+def warnVersionConflicts (ws : Workspace) (entries : NameMap PackageEntry) : LogIO PUnit := do
+  for pkg in ws.packages do
+    for dep in pkg.depConfigs do
+      let .ver range := dep.version | continue
+      let some entry := entries.find? dep.name | continue
+      let some ver := entry.version? | continue
+      let .ok v := StdVer.parse ver | continue
+      unless range.test v do
+        logWarning s!"{pkg.prettyName}: requires {dep.prettyName} `{range}`, \
+          but version {ver} is used (Lake uses one version of each package)"
+
+/--
 Updates the workspace, writes the new Lake manifest, and runs package
 post-update hooks.
 
@@ -629,6 +645,7 @@ public def Workspace.updateAndMaterialize
   let snap ← UpdateSnapshot.take ws
   let ws ← try
       let (ws, entries) ← ws.updateAndMaterializeCore toUpdate leanOpts updateToolchain
+      warnVersionConflicts ws entries
       ws.writeManifest entries
       pure ws
     catch e =>
@@ -657,8 +674,12 @@ def validateManifest
       logWarning <|
         s!"manifest out of date: {what} of dependency '{dep.name}' changed; \
         use `lake update {dep.name}` to update it"
-    let some src := dep.src? | return
     let some entry := pkgEntries.find? dep.name | return
+    let some src := dep.src? | do
+      -- resolved from the package index: the locked version must still be in range
+      if let (.ver range, some ver) := (dep.version, entry.version?) then
+        if let .ok ver := StdVer.parse ver then
+          unless range.test ver do warnOutOfDate "version range"
     match src, entry.src with
     | .git (url := url) (rev := rev) .., .git (url := url') (inputRev? := rev')  .. =>
       if url ≠ url' then warnOutOfDate "git url"
