@@ -63,6 +63,8 @@ BASIC OPTIONS:
   --fail-fast           stop scheduling new build jobs after the first required failure
   --no-cache            build packages locally; do not download build caches
   --try-cache           attempt to download build caches for supported packages
+  --offline             never access the network; materialize Git dependencies
+                        only from the shared Git mirror (also `LAKE_OFFLINE=1`)
   --json, -J            output JSON-formatted results (in `lake query`,
                         `lake check` and `lake comparator`)
   --text                output results as plain text (in `lake query`)

@@ -10,6 +10,7 @@ public import Lake.Config.Env
 public import Lake.Load.Manifest
 public import Lake.Config.Package
 import Lake.Util.Git
+import Lake.Util.GitMirror
 import Lake.Util.IO
 import Lake.Reservoir
 
@@ -30,18 +31,23 @@ Materialize the Git repository from {lean}`url` into {lean}`repo` at {lean}`rev?
 
 If no revision is specified (i.e., {lean}`rev? = none`), the latest {lit}`master` is used.
 
-If the repository is already at {lean}`rev?`, return early with no fetch.
-Otherwise, fetch the revision {lean}`rev?` from the remote {lean}`url` and check it out.
-If no local repository exists, initialize a new one.
+If {lean}`mirrorRoot?` is set and {lean}`url` is remote, objects come from the shared
+mirror of {lean}`url` under {lean}`mirrorRoot?` (see {lit}`Lake.Util.GitMirror`), which
+fetches only what it lacks. Otherwise, the repository fetches from {lean}`url` itself.
+
+If {lean}`offline` is set, nothing is fetched: the revision must already be available.
 -/
 def materializeGitRepo
   (name : String) (repo : GitRepo) (url : String) (rev? : Option GitRev)
+  (mirrorRoot? : Option FilePath := none) (offline := false)
 : LoggerIO Unit := do
   let rev := rev?.getD Git.upstreamBranch
   let remote := Git.defaultRemote
+  let isLocal ← FilePath.pathExists url
   let url ← resolveUrl url
   -- # Setup repository
-  if (← repo.gitExists) then
+  let existed ← repo.gitExists
+  if existed then
     -- The URL may be updated even without a `lake update`.
     -- This ensures a package's `remoteUrl?` reflects Git's by default.
     if let some oldUrl ← repo.getRemoteUrl? remote then
@@ -52,6 +58,17 @@ def materializeGitRepo
         repo.setRemoteUrl remote url
     else
       repo.addRemote remote url
+  else
+    logInfo s!"{name}: materializing new dependency"
+    IO.FS.createDirAll repo.dir
+    repo.quietInit
+    repo.addRemote remote url
+  if let some root := mirrorRoot? then
+    unless isLocal do
+      fromMirror (GitMirror.ofUrl root url) url rev
+      return
+  -- # Workspace-local repository (no mirror)
+  if existed then
     -- Skip fetch if already on revision. Avoids errors when offline.
     -- https://github.com/leanprover/lake/issues/104
     if (← repo.getHeadRevision?) = some rev then
@@ -59,25 +76,14 @@ def materializeGitRepo
       return
     if rev.isFullSha1 then
       -- If missing, `findCommit?` will fetch to try and find it (on a partial clone).
-      -- This could be avoided with `--no-lazy-fetch`, but that requires Git 2.45+.
-      -- Fetch will happen anyway next, so the higher minimum is not worth it.
       if (← repo.findCommit? rev).isSome then
-        -- Skip revision fetch if the exact commit is already available.
-        -- May still fetch objects due to the partial clone.
         checkout rev
         return
-  else
-    logInfo s!"{name}: materializing new dependency"
-    IO.FS.createDirAll repo.dir
-    repo.quietInit
-    repo.addRemote remote url
-  -- # New revision
+  if offline then
+    error (offlineMissing rev none)
   logInfo s!"{name}: fetching revision '{rev}' from {url}"
   let some rev ← repo.fetchRevision? remote rev
-    | error s!"{name}: failed to fetch the package revision\
-      \n  {rev}\
-      \nfrom the Git repository at\
-      \n  {url}"
+    | error (fetchFailed rev url)
   if (← repo.getHeadRevision?) = some rev then -- e.g., new tag = old rev
     checkDiff
     return
@@ -93,6 +99,37 @@ where
       return path.toString
     else
       return url
+  fromMirror mirror url rev : LoggerIO Unit := do
+    GitMirror.ensure mirror
+    GitMirror.link repo mirror
+    -- Already checked out (and the objects are still readable)
+    if rev.isFullSha1 then
+      if (← repo.getHeadRevision?) = some rev then
+        if (← GitMirror.hasCommitTree repo rev) then
+          checkDiff
+          return
+    -- Available without fetching
+    if let some sha ← GitMirror.resolveLocal? mirror rev then
+      if rev.isFullSha1 then
+        checkoutIfNeeded sha
+        return
+      if offline then
+        logWarning s!"{name}: offline; using commit '{sha}' last fetched for revision '{rev}'"
+        checkoutIfNeeded sha
+        return
+    if offline then
+      error (offlineMissing rev mirror)
+    logInfo s!"{name}: fetching revision '{rev}' from {url}"
+    let some sha ← GitMirror.fetchRev? mirror url rev
+      | error (fetchFailed rev url)
+    checkoutIfNeeded sha
+    mirror.gcAuto
+  checkoutIfNeeded sha : LoggerIO Unit := do
+    if (← repo.getHeadRevision?) = some sha then
+      if (← GitMirror.hasCommitTree repo sha) then
+        checkDiff
+        return
+    checkout sha
   @[inline] checkout rev := do
     logInfo s!"{name}: checking out revision '{rev}'"
     repo.checkoutDetach rev
@@ -105,6 +142,17 @@ where
   @[inline] checkDiff := do
     if (← repo.hasDiff) then
       logWarning s!"{name}: repository has local changes:\n  {repo.dir}"
+  fetchFailed (rev url : String) :=
+    s!"{name}: failed to fetch the package revision\
+      \n  {rev}\
+      \nfrom the Git repository at\
+      \n  {url}"
+  offlineMissing (rev : String) (mirror? : Option GitRepo) :=
+    let where_ := match mirror? with
+      | some mirror => s!"the Git mirror\n  {mirror}"
+      | none => s!"the repository\n  {repo}"
+    s!"{name}: revision '{rev}' is not available offline; it is not in {where_}\
+      \nrun Lake once without `--offline` (or `LAKE_OFFLINE`) to fetch it"
 
 public structure MaterializedDep where
   /-- Absolute path to the materialized package. -/
@@ -217,6 +265,9 @@ public def Dependency.materialize
     if dep.scope.isEmpty then
       error s!"{dep.prettyName}: ill-formed dependency: \
         dependency is missing a source and is missing a scope for Reservoir"
+    if lakeEnv.offline then
+      error s!"{dep.fullName}: cannot look up the package on Reservoir offline; \
+        run Lake once without `--offline` (or `LAKE_OFFLINE`), or give it a Git source"
     let pkg ← id do
       match (← Reservoir.fetchPkg? lakeEnv dep.scope dep.reservoirName |>.toLogT) with
       | .ok (some pkg) => return pkg
@@ -247,7 +298,7 @@ where
     let gitDir := wsDir / relPkgDir
     let repo := GitRepo.mk gitDir
     let gitUrl := lakeEnv.pkgUrlMap.find? dep.name |>.getD gitUrl
-    materializeGitRepo name repo gitUrl inputRev?
+    materializeGitRepo name repo gitUrl inputRev? lakeEnv.gitMirrorDir? lakeEnv.offline
     let rev ← repo.getHeadRevision
     let relPkgDir := if let some subDir := subDir? then relPkgDir / subDir else relPkgDir
     mkDep name relPkgDir remoteUrl <| .git gitUrl rev inputRev? subDir?
@@ -276,7 +327,7 @@ public def PackageEntry.materialize
     let relGitDir := relPkgsDir / manifestEntry.dirName
     let repo := GitRepo.mk (wsDir / relGitDir)
     let url := lakeEnv.pkgUrlMap.getD manifestEntry.name url
-    materializeGitRepo manifestEntry.prettyName repo url rev
+    materializeGitRepo manifestEntry.prettyName repo url rev lakeEnv.gitMirrorDir? lakeEnv.offline
     let relPkgDir := match subDir? with | .some subDir => relGitDir / subDir | .none => relGitDir
     mkDep relPkgDir (Git.filterUrl? url |>.getD "")
 where

@@ -60,6 +60,19 @@ public structure Env where
   If `none`, no suitable system directory for the cache exists.
   -/
   lakeSystemCache? : Option Cache := none
+  /--
+  Whether Lake must not access the network (i.e., `LAKE_OFFLINE` or `--offline`).
+  Git dependencies are then materialized only from the local Git mirror.
+  -/
+  offline : Bool := false
+  /--
+  The directory holding Lake's shared Git mirrors of dependency repositories.
+  Customized by `LAKE_GIT_MIRROR_DIR`; disabled with `LAKE_GIT_MIRROR=0`
+  (or an empty `LAKE_GIT_MIRROR_DIR`).
+
+  If `none`, each workspace fetches its own copy of every Git dependency.
+  -/
+  gitMirrorDir? : Option FilePath := none
   /-- The path to the system Lake configuration (i.e., `LAKE_CONFIG`). -/
   lakeConfig? : Option FilePath
   /-- The authentication key for cache uploads (i.e., `LAKE_CACHE_KEY`). -/
@@ -164,18 +177,22 @@ and the set environment variables.
 -/
 public def compute
   (lake : LakeInstall) (lean : LeanInstall) (elan? : Option ElanInstall)
-  (noCache : Option Bool := none)
+  (noCache : Option Bool := none) (offline : Option Bool := none)
 : EIO String Env := do
   let reservoirBaseUrl ← getUrlD "RESERVOIR_API_BASE_URL" "https://reservoir.lean-lang.org/api"
   let toolchain ← computeToolchain
   let userHome? ← getUserHome?
+  let offline := (offline <|> (← IO.getEnv "LAKE_OFFLINE").bind envToBool?).getD false
   addCacheDirs userHome? toolchain {
     lake, lean, elan?,
     pkgUrlMap := ← computePkgUrlMap
     reservoirApiUrl := ← getUrlD "RESERVOIR_API_URL" s!"{reservoirBaseUrl}/v1"
-    noCache := (noCache <|> (← IO.getEnv "LAKE_NO_CACHE").bind envToBool?).getD false
+    -- Offline mode implies no downloads of build caches.
+    noCache := offline || (noCache <|> (← IO.getEnv "LAKE_NO_CACHE").bind envToBool?).getD false
     enableArtifactCache? := (← IO.getEnv "LAKE_ARTIFACT_CACHE").bind envToBool?
     restoreAllArtifacts? := (← IO.getEnv "LAKE_RESTORE_ARTIFACTS").bind envToBool?
+    offline
+    gitMirrorDir? := ← computeGitMirrorDir userHome?
     lakeConfig? := (← IO.getEnv "LAKE_CONFIG") <|> userHome?.map (· / ".lake" / "config.toml" |>.toString)
     cacheKey? := (← IO.getEnv "LAKE_CACHE_KEY").map (·.trimAscii.copy)
     cacheArtifactEndpoint? := (← IO.getEnv "LAKE_CACHE_ARTIFACT_ENDPOINT").map normalizeUrl
@@ -202,6 +219,12 @@ where
       return {env with lakeCache? := some cache, lakeSystemCache? := some cache}
     else
       return env
+  computeGitMirrorDir userHome? : BaseIO (Option FilePath) := do
+    if (← IO.getEnv "LAKE_GIT_MIRROR").bind envToBool? == some false then
+      return none
+    if let some dir ← IO.getEnv "LAKE_GIT_MIRROR_DIR" then
+      return if dir.isEmpty then none else some ⟨dir⟩
+    return (· / "lake" / "git") <$> (← getSystemCacheHomeAux? userHome?)
   computePkgUrlMap := do
     let some urlMapStr ← IO.getEnv "LAKE_PKG_URL_MAP" | return {}
     match Json.parse urlMapStr |>.bind fromJson? with
@@ -294,6 +317,8 @@ public def baseVars (env : Env) : Array (String × Option String)  :=
     ("LAKE_CONFIG", if let some path := env.lakeConfig? then path.toString else ""),
     ("LAKE_PKG_URL_MAP", toJson env.pkgUrlMap |>.compress),
     ("LAKE_NO_CACHE", toString env.noCache),
+    ("LAKE_OFFLINE", toString env.offline),
+    ("LAKE_GIT_MIRROR_DIR", if let some dir := env.gitMirrorDir? then dir.toString else ""),
     ("LAKE_CACHE_KEY", env.cacheKey?),
     ("LAKE_CACHE_ARTIFACT_ENDPOINT", env.cacheArtifactEndpoint?),
     ("LAKE_CACHE_REVISION_ENDPOINT", env.cacheRevisionEndpoint?),

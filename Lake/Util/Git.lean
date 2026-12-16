@@ -100,7 +100,7 @@ public def cwd : GitRepo := ⟨"."⟩
 @[inline] public def testGit (args : Array String) (repo : GitRepo) : BaseIO Bool :=
   testProc {cmd := "git", args, cwd := repo.dir}
 
-@[inline] def testExecGit (args : Array String) (repo : GitRepo) : LogIO Bool := do
+@[inline] public def testExecGit (args : Array String) (repo : GitRepo) : LogIO Bool := do
   let out ← rawProc {cmd := "git", args, cwd := repo.dir}
   logOutput out (if out.exitCode = 0 then logVerbose else logInfo)
   return out.exitCode = 0

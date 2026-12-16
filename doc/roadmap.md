@@ -16,7 +16,7 @@
 - remote：`origin` = `ccc-lean/lean4`（fork），`upstream` = `leanprover/lean4`。
 - 建置：`cd tests/lake && lake build`，產生 `tests/lake/.lake/build/bin/lake`。
 - 測試：`tests/lake/run_test.sh tests/<名稱>`（每個測試是 `tests/lake/tests/<名稱>/test.sh`）。
-- 安裝成工具鏈：複製 `~/.elan/toolchains/leanprover--lean4---v4.37.0`，替換 `bin/lake`，`elan toolchain link lean4-lakeplus <目錄>`；會附安裝腳本。
+- 安裝成工具鏈：`doc/ccc-claude/install.sh`（複製 v4.37.0 工具鏈、換掉 Lake，`elan toolchain link lean4-lakeplus`）。
 - commit：`vX.Y-by Claude Opus 5.5: …`，從 v0.1 起，每個階段一個小版號。
 
 ## 現況（v4.37.0 的 Lake）
@@ -36,7 +36,9 @@
 - 增量建置不追蹤外部檔案與環境變數。
 - Reservoir 自動從 GitHub 收錄，作者無法明確發佈版本，也沒有 semver 解析。
 
-## P1 全域 git 鏡像＋離線模式（v0.1，先做）
+## P1 全域 git 鏡像＋離線模式（v0.1）✓
+
+完成，說明與量測見 [p1-git-mirror.md](p1-git-mirror.md)。
 
 - 鏡像：`~/.cache/lake/git/<名稱>-<url雜湊>.git`（bare，完整物件；`LAKE_GIT_MIRROR_DIR` 可改位置）。
 - `.lake/packages/<dep>` 改成 `git init`＋`objects/info/alternates` 指向鏡像，只做 checkout，不再各自從網路抓。
@@ -48,7 +50,7 @@
   - Reservoir 查詢、`lake cache get` 等網路動作：明確的錯誤訊息。
 - 鏡像被刪掉時偵測 alternates 失效並重抓（非離線時）。
 - 既有的 `.lake/packages` clone：第一次執行時自動接上鏡像。
-- 測試：`tests/lake/tests/gitMirror`、`tests/lake/tests/offline`。
+- 測試：`tests/lake/tests/gitMirror`（含離線情境）。
 - 量測：兩個依賴同一組套件（例如 batteries）的小專案，比較 `.lake/packages` 與鏡像的總占用、第二個專案 `lake update` 的時間、斷網時能否 `lake build`。
 
 ## P2 交易式 `lake update`（v0.2）
