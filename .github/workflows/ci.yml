@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-24.04]  # macos-latest often got no runner (capacity)
+        os: [macos-latest, ubuntu-24.04]  # macos-latest = macOS 26 arm64; macos-14 is retired
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
