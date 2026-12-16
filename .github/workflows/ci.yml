@@ -18,7 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]  # macos-latest (macOS 26) rarely gets a runner; macos-14 is retired
+        # Linux only: GitHub's hosted macOS arm64 runners are rarely available
+        # (jobs are dropped after 15 min in the queue). macOS is tested locally with
+        # doc/ccc-claude/test-all.sh and its archive is built with package.sh.
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
