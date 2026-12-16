@@ -124,7 +124,9 @@ Lake 端（這個 fork）：
 - 另外 clone 一份 mathlib，用 lake-plus 跑 update／build／cache get，量測並修 bug。
 - `cache du`／`gc` 改用 Lean 實作，不依賴 `du`、`find`（Windows 可用）。
 
-### P9 預建產物（v0.9）
+### P9 預建產物（v0.9）✓
+
+完成，見 [p9-prebuilt.md](p9-prebuilt.md)。
 
 - 索引條目記錄預建產物來源（依 Lean 版本與平台），`lake update` 後自動下載 `.olean`，沿用 Lake 的快取服務機制。
 - 完成標準：依賴 batteries 的新專案第一次建置時不重編 batteries。

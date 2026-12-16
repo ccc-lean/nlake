@@ -46,6 +46,7 @@ namespace Lake
   lakeOpts; leanOpts; reconfigure
   scope := dep.scope
   remoteUrl := dep.remoteUrl
+  indexBuildUrl? := dep.manifestEntry.buildUrl?
 
 def Workspace.addFacetDecls (decls : Array FacetDecl) (self : Workspace) : Workspace :=
   decls.foldl (·.addFacetConfig ·.config) self

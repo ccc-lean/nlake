@@ -243,7 +243,7 @@ def helpPublish :=
 "Check a release and write its package index entry
 
 USAGE:
-  lake publish [--tag <tag>] [--index <index checkout>]
+  lake publish [--tag <tag>] [--index <index checkout>] [--build <url>]
 
 Checks that the root package can be published at a version tag: the working
 tree is clean, the tag (default: the version tag at HEAD) points at HEAD and is
@@ -253,7 +253,16 @@ Then prints the version's entry for the rupm package index (see
 
 With `--index`, adds the entry to `packages/<name>.json` in a local checkout of
 the index instead, refusing a version that is already there or a package that is
-published from another repository. Commit and push the index (or let
+published from another repository.
+
+With `--build`, the entry also records a prebuilt build of the version: the URL of
+a build archive (as `lake pack` makes; e.g. uploaded with `lake upload <tag>`) for
+the package's toolchain and this platform (`darwin_aarch64`, `linux`, ...) (or any platform, for a package that sets
+`platformIndependent`). A build can be added to a version already in the index.
+Lake downloads and unpacks it instead of building the package from source when
+the package is a dependency resolved from the index.
+
+Commit and push the index (or let
 `rupm publish` do it) to publish the version. Nothing is uploaded: the source
 stays in the package's own repository."
 

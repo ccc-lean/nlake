@@ -11,6 +11,7 @@ public import Lake.Util.Version
 public import Lake.Util.JsonObject
 public import Lake.Util.Git
 import Lake.Util.GitMirror
+import Init.System.Platform
 import Lake.Util.IO
 import Init.Data.String.Basic
 import Init.Data.String.TakeDrop
@@ -29,6 +30,25 @@ open System Lean
 
 namespace Lake.Index
 
+/-- A prebuilt build of a version: a build archive (as `lake pack` makes) to unpack into `.lake/build`. -/
+public structure Build where
+  /-- The toolchain the build was made with. -/
+  toolchain : String
+  /-- The platform (see `platform`), or `any`. -/
+  platform : String
+  url : String
+  deriving Inhabited
+
+public protected def Build.fromJson? (val : Json) : Except String Build := do
+  let obj ← JsonObject.fromJson? val
+  return {
+    toolchain := ← obj.get "toolchain"
+    platform := ← obj.getD "platform" "any"
+    url := ← obj.get "url"
+  }
+
+public instance : FromJson Build := ⟨Build.fromJson?⟩
+
 /-- A published version of a package. -/
 public structure Version where
   version : StdVer
@@ -37,6 +57,7 @@ public structure Version where
   toolchain : String
   subDir? : Option FilePath := none
   yanked : Bool := false
+  builds : Array Build := #[]
   deriving Inhabited
 
 public protected def Version.fromJson? (val : Json) : Except String Version := do
@@ -50,6 +71,7 @@ public protected def Version.fromJson? (val : Json) : Except String Version := d
     toolchain := ← obj.getD "toolchain" ""
     subDir? := (← obj.get? "subDir" : Option String).map FilePath.mk
     yanked := ← obj.getD "yanked" false
+    builds := ← obj.getD "builds" #[]
   }
 
 public instance : FromJson Version := ⟨Version.fromJson?⟩
@@ -78,23 +100,12 @@ def indexRef : String := "refs/lake/index"
 public def localRepo (env : Env) (url : String) : Option GitRepo :=
   env.indexDir?.map (GitMirror.ofUrl · url)
 
-/--
-Seconds since the index was last fetched, if it ever was. (Lake has no wall clock
-API at hand, so compare the stamp's modification time with a new file's.)
--/
-def secondsSinceFetch? (repo : GitRepo) : BaseIO (Option Nat) :=
-  (do
-    let fetched ← getMTime (repo.dir / "lake-index-fetched")
-    let tmp := repo.dir / "lake-index-now"
-    IO.FS.writeFile tmp ""
-    let now ← getMTime tmp
-    IO.FS.removeFile tmp
-    return some (now.sec.toNat - fetched.sec.toNat)
-  ).catchExceptions fun _ => pure none
+/- The index URLs this Lake process has fetched (an update resolves many dependencies). -/
+builtin_initialize fetchedThisRun : IO.Ref (Array String) ← IO.mkRef #[]
 
 /--
 Makes the index at `url` available locally and returns its clone: fetches it
-unless it was fetched in the last minute or Lake is offline.
+once per Lake run, unless Lake is offline.
 -/
 public def update (env : Env) (url : String) : LoggerIO GitRepo := do
   let some repo := localRepo env url
@@ -106,12 +117,11 @@ public def update (env : Env) (url : String) : LoggerIO GitRepo := do
       error s!"the package index {url} has not been fetched yet and Lake is offline; \
         run Lake once without `--offline` (or `LAKE_OFFLINE`)"
     return repo
-  if fetched then
-    if let some secs ← secondsSinceFetch? repo then
-      if secs < 60 then return repo
+  if fetched && (← fetchedThisRun.get).contains url then
+    return repo
   logInfo s!"updating the package index {url}"
   if (← repo.testExecGit #["fetch", "--quiet", "--no-tags", url, s!"+HEAD:{indexRef}"]) then
-    IO.FS.writeFile (repo.dir / "lake-index-fetched") ""
+    fetchedThisRun.modify (·.push url)
   else if fetched then
     logWarning s!"could not update the package index {url}; using the copy fetched earlier"
   else
@@ -133,6 +143,24 @@ public def toolchainLeanVersion (toolchain : String) : String :=
     | [_, v] => v
     | _ => t
   if v.startsWith "v" then (v.drop 1).copy else v
+
+/--
+The platform name of builds in the index: the one Lean releases (and elan) use,
+`darwin_aarch64`, `darwin`, `linux`, `linux_aarch64` or `windows`. Unlike
+`System.Platform.target`, it does not change with the OS version.
+-/
+public def platform : String :=
+  let t := System.Platform.target
+  let arm := t.startsWith "aarch64" || t.startsWith "arm64"
+  let os := if System.Platform.isOSX then "darwin"
+    else if System.Platform.isWindows then "windows" else "linux"
+  if arm then s!"{os}_aarch64" else os
+
+/-- The URL of a prebuilt build of `v` for Lean `leanVer` on this platform, if the index lists one. -/
+public def Version.buildUrl? (v : Version) (leanVer : String) : Option String :=
+  v.builds.find? (fun b =>
+    toolchainLeanVersion b.toolchain == leanVer &&
+    (b.platform == "any" || b.platform == platform)) |>.map (·.url)
 
 /--
 The version to use for a requirement: the newest version (not yanked) in `range`

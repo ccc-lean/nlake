@@ -72,6 +72,8 @@ public structure LoadConfig where
   scope : String := ""
   /-- The URL to this package's Git remote (if any). -/
   remoteUrl : String := ""
+  /-- A prebuilt build of the package listed by the package index (see {name}`PackageEntry.buildUrl?`). -/
+  indexBuildUrl? : Option String := none
 
 namespace LoadConfig
 

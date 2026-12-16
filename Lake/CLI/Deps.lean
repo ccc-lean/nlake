@@ -256,8 +256,8 @@ Checks that the root package is ready to publish the version at a tag and prints
 its entry for the package index (`lake publish`); with `index? := some dir`, adds the
 entry to `dir/packages/<name>.json` in a checkout of the index.
 -/
-public def publish (ws : Workspace) (tag? : Option String) (index? : Option FilePath) :
-    LoggerIO PUnit := do
+public def publish (ws : Workspace) (tag? : Option String) (index? : Option FilePath)
+    (buildUrl? : Option String := none) : LoggerIO PUnit := do
   let pkg := ws.root
   let repo : GitRepo := ⟨pkg.dir⟩
   unless (← repo.dirExists) && (← repo.insideWorkTree) do
@@ -306,9 +306,12 @@ public def publish (ws : Workspace) (tag? : Option String) (index? : Option File
     | some (.path ..), _ => Json.mkObj [("name", dep.prettyName), ("path", true)]
     | none, .ver r => Json.mkObj [("name", dep.prettyName), ("version", toString r)]
     | none, _ => Json.mkObj [("name", dep.prettyName)]
+  let build? := buildUrl?.map fun url => Json.mkObj [("toolchain", toolchain),
+    ("platform", if pkg.isPlatformIndependent then "any" else Index.platform),
+    ("url", url)]
   let entry := Json.mkObj [
     ("version", toString ver), ("tag", tag), ("rev", head), ("toolchain", toolchain),
-    ("deps", Json.arr deps), ("yanked", false)]
+    ("deps", Json.arr deps), ("yanked", false), ("builds", Json.arr build?.toArray)]
   let some dir := index?
     | IO.println entry.pretty
   let file := dir / "packages" / s!"{pkg.prettyName}.json"
@@ -323,15 +326,31 @@ public def publish (ws : Workspace) (tag? : Option String) (index? : Option File
       if httpsUrl known.repo != url then
         error s!"'{pkg.prettyName}' is published from {known.repo}, not {url}"
       let vs := (json.getObjValD "versions").getArr?.toOption.getD #[]
-      if known.versions.any (·.version == ver) then
-        error s!"version {ver} of '{pkg.prettyName}' is already in the index \
-          (published versions never change; tag a new version)"
-      pure <| json.setObjVal! "versions" (Json.arr (vs.push entry))
+      if let some i := known.versions.findIdx? (·.version == ver) then
+        -- A published version never changes, but builds of it can be added.
+        let some build := build?
+          | error s!"version {ver} of '{pkg.prettyName}' is already in the index \
+              (published versions never change; tag a new version)"
+        let known := known.versions[i]!
+        unless known.rev == head do
+          error s!"version {ver} of '{pkg.prettyName}' is in the index at {known.rev}, not {head}"
+        let platform := (build.getObjValAs? String "platform").toOption.getD ""
+        if known.builds.any (fun b => b.toolchain == toolchain && b.platform == platform) then
+          error s!"the index already lists a build of {ver} for {toolchain} on {platform}"
+        let v := vs[i]!
+        let bs := (v.getObjValD "builds").getArr?.toOption.getD #[]
+        let v := v.setObjVal! "builds" (Json.arr (bs.push build))
+        pure <| json.setObjVal! "versions" (Json.arr (vs.set! i v))
+      else
+        pure <| json.setObjVal! "versions" (Json.arr (vs.push entry))
     else
       pure <| Json.mkObj [("name", pkg.prettyName), ("repo", url),
         ("description", pkg.description), ("versions", Json.arr #[entry])]
   IO.FS.createDirAll (dir / "packages")
   IO.FS.writeFile file (pkgJson.pretty ++ "\n")
-  logInfo s!"added {pkg.prettyName} {ver} to {file}; commit and push the index to publish it"
+  let what := if buildUrl?.isSome then s!"{pkg.prettyName} {ver} (with a build for \
+    {toolchain} on {if pkg.isPlatformIndependent then "any platform" else Index.platform})"
+    else s!"{pkg.prettyName} {ver}"
+  logInfo s!"added {what} to {file}; commit and push the index to publish it"
 
 end Lake.Deps

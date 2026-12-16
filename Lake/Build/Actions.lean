@@ -173,7 +173,11 @@ public def download
   createParentDirs file
   -- No `--clobber` to be compatible with older versions of `curl`.
   removeFileIfExists file
-  let args := #["-s", "-S", "-f", "-o", file.toString, "-L", url]
+  let args := #["-s", "-S", "-f", "-o", file.toString, "-L",
+    -- A stalled connection would otherwise hang the build: give up on a transfer
+    -- slower than 1 KB/s for a minute, and retry (resuming where it stopped).
+    "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", "60",
+    "--retry", "5", "--retry-delay", "2", "-C", "-", url]
   let args := headers.foldl (init := args) (· ++ #["-H", ·])
   proc (quiet := true) {cmd := ← Internal.getCurl, args}
 

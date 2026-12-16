@@ -98,6 +98,8 @@ public structure PackageEntry where
   version? : Option String := none
   /-- The package index the version was chosen from. -/
   index? : Option String := none
+  /-- A prebuilt build of the version for this Lean and platform, from the package index. -/
+  buildUrl? : Option String := none
   deriving Inhabited
 
 namespace PackageEntry
@@ -129,6 +131,9 @@ public protected def toJson (entry : PackageEntry) : Json :=
     | some ver, some index => fields.append [("version", toJson ver), ("index", toJson index)]
     | some ver, none => fields.append [("version", toJson ver)]
     | _, _ => fields
+  let fields := match entry.buildUrl? with
+    | some url => fields.append [("buildUrl", toJson url)]
+    | none => fields
   Json.mkObj fields
 
 public instance : ToJson PackageEntry := ⟨PackageEntry.toJson⟩
@@ -158,9 +163,10 @@ public protected def fromJson? (json : Json) : Except String PackageEntry := do
         throw s!"unknown package entry type '{type}'"
     let version? ← obj.get? "version"
     let index? ← obj.get? "index"
+    let buildUrl? ← obj.get? "buildUrl"
     return {
       name, scope, inherited
-      configFile, manifestFile? := manifestFile, src, version?, index?
+      configFile, manifestFile? := manifestFile, src, version?, index?, buildUrl?
       : PackageEntry
     }
   catch e =>

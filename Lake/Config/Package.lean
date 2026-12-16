@@ -51,6 +51,8 @@ public structure Package where
   scope : String
   /-- The URL to this package's Git remote. -/
   remoteUrl : String
+  /-- A prebuilt build of the package listed by the package index. -/
+  indexBuildUrl? : Option String := none
   /-- Dependency configurations for the package. -/
   depConfigs : Array Dependency := #[]
   /-- **For internal use only.** Workspace indices of the resolved direct dependencies of the package. -/

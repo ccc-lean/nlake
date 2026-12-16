@@ -81,6 +81,8 @@ public structure LakeOptions where
   tag? : Option String := none
   /-- The index checkout `lake publish` adds the version to (via `--index`). -/
   indexDir? : Option FilePath := none
+  /-- The URL of a prebuilt build `lake publish` records (via `--build`). -/
+  buildUrl? : Option String := none
   outputsFile? : Option FilePath := none
   overwrite? : Option Bool := none
   forceDownload : Bool := false
@@ -367,6 +369,9 @@ def lakeLongOption : (opt : String) → CliM PUnit
 | "--tag" => do
   let tag ← takeOptArg "--tag" "Git tag"
   modifyThe LakeOptions ({· with tag? := some tag})
+| "--build" => do
+  let url ← takeOptArg "--build" "build archive URL"
+  modifyThe LakeOptions ({· with buildUrl? := some url})
 | "--index" => do
   let dir ← takeOptArg "--index" "index checkout"
   modifyThe LakeOptions ({· with indexDir? := some dir})
@@ -1198,7 +1203,7 @@ protected def publish : CliM PUnit := do
   processOptions lakeOption
   let opts ← getThe LakeOptions
   noArgsRem do
-  Deps.publish (← loadWorkspace (← mkLoadConfig opts)) opts.tag? opts.indexDir?
+  Deps.publish (← loadWorkspace (← mkLoadConfig opts)) opts.tag? opts.indexDir? opts.buildUrl?
 
 protected def outdated : CliM PUnit := do
   processOptions lakeOption

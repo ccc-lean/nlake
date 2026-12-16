@@ -266,3 +266,31 @@ pushd j
 LAKE_INDEX_URL="file://$ROOT/index-checkout" test_out "baz: using version 0.2.0" update --keep-toolchain
 popd
 
+echo "# TEST: prebuilt builds from the index (lake pack + lake publish --build)"
+pushd baz
+test_run build Baz
+test_run pack
+cp .lake/baz-*.tar.gz "$ROOT/baz-build.tar.gz"
+rm -rf .lake
+test_err "already in the index" publish --index "$ROOT/index-checkout"
+test_run publish --index "$ROOT/index-checkout" --build "file://$ROOT/baz-build.tar.gz"
+test_exp "$(jq -r '.versions[0].builds[0].url' "$ROOT/index-checkout/packages/baz.json")" = "file://$ROOT/baz-build.tar.gz"
+test_err "already lists a build" publish --index "$ROOT/index-checkout" --build "file://$ROOT/other.tar.gz"
+popd
+pushd "$ROOT/index-checkout"
+git add -A; git commit -qm "baz 0.2.0: prebuilt build"
+popd
+mk_app k '[[require]]
+name = "baz"
+version = "^0.2"
+[[lean_lib]]
+name = "K"'
+pushd k
+echo 'import Baz
+#eval baz' > K.lean
+LAKE_INDEX_URL="file://$ROOT/index-checkout" test_run update --keep-toolchain
+test_exp "$(jq -r '.packages[0].buildUrl' lake-manifest.json)" = "file://$ROOT/baz-build.tar.gz"
+test_out "Built K" build K
+no_match_text "Built Baz" produced.out
+test -f .lake/packages/baz/.lake/build/lib/lean/Baz.olean
+popd

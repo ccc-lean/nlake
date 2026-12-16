@@ -327,8 +327,12 @@ where
       unless head == v.rev do
         error s!"{dep.prettyName}: checked out {head}, but the package index \
           lists {v.rev} for version {v.version}"
+      let buildUrl? := v.buildUrl? Lean.versionString
+      if buildUrl?.isSome then
+        logVerbose s!"{dep.prettyName}: the package index lists a prebuilt build for \
+          Lean {Lean.versionString} on {Index.platform}"
       return {mat with manifestEntry := {mat.manifestEntry with
-        version? := some v.version.toString, index? := some url}}
+        version? := some v.version.toString, index? := some url, buildUrl?}}
   materializeGit name relPkgDir gitUrl remoteUrl inputRev? subDir? : LoggerIO MaterializedDep := do
     let gitDir := wsDir / relPkgDir
     let repo := GitRepo.mk gitDir

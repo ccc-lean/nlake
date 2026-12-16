@@ -74,7 +74,7 @@ Tries to download and unpack the package's cached build archive
 (e.g., from Reservoir or GitHub).
 -/
 def Package.fetchOptBuildCacheCore (self : Package) : FetchM (Job Bool) := do
-  if self.preferReleaseBuild then
+  if self.preferReleaseBuild || self.indexBuildUrl?.isSome then
     self.optGitHubRelease.fetch
   else if self.downloadCacheService?.isSome then
     self.optArtifactCache.fetch
@@ -94,6 +94,7 @@ def Package.maybeFetchBuildCache (self : Package) : FetchM (Job Bool) := do
       (self.downloadCacheService?.isSome -- artifact caches
         && (← self.isArtifactCacheWritable))
       || self.preferReleaseBuild -- GitHub release
+      || self.indexBuildUrl?.isSome -- a prebuilt build from the package index
       || ( -- Reservoir
         (self.scope == "leanprover" || self.scope == "leanprover-community")
         && !(← getElanToolchain).isEmpty
@@ -119,7 +120,11 @@ def Package.maybeFetchBuildCacheWithWarning (self : Package) := do
   let job ← self.maybeFetchBuildCache
   job.mapM fun success => do
     unless success do
-      if self.preferReleaseBuild then
+      if self.indexBuildUrl?.isSome then
+        let details ← self.optFacetDetails optGitHubReleaseFacet
+        logWarning s!"building from source; failed to fetch the prebuilt build \
+          the package index lists{details}"
+      else if self.preferReleaseBuild then
         let details ← self.optFacetDetails optGitHubReleaseFacet
         logWarning s!"building from source; failed to fetch GitHub release{details}"
       else if self.downloadCacheService?.isSome then
@@ -212,6 +217,7 @@ public def Package.optArtifactCacheFacetConfig : PackageFacetConfig optArtifactC
 
 /-- Compute the package's GitHub release URL. -/
 def Package.getReleaseUrl (self : Package) : JobM String := do
+  if let some url := self.indexBuildUrl? then return url
   let repo := GitRepo.mk self.dir
   let repoUrl? := self.releaseRepo? <|> self.remoteUrl?
   let some repoUrl := repoUrl? <|> (← repo.getFilteredRemoteUrl?)
