@@ -9,6 +9,7 @@ prelude
 public import Lake.Config.Workspace
 public import Lake.Load.Manifest
 import Lake.Util.IO
+import Lake.Util.Lock
 import Lake.Util.StoreInsts
 import Lake.Config.Monad
 import Lake.Load.Materialize
@@ -329,6 +330,19 @@ Used, for instance, if the toolchain is updated and no Elan is detected.
 -/
 def restartCode : ExitCode := 4
 
+/-- The workspace's `lake update` lock file. -/
+def Workspace.updateLockFile (ws : Workspace) : FilePath :=
+  ws.lakeDir / "update.lock"
+
+/-- Set for a Lake restarted by an update that already holds the update lock. -/
+def updateLockedVar : String := "LAKE_UPDATE_LOCKED"
+
+/-- Releases the update lock (if this process holds it) and exits. -/
+def exitUpdate (ws : Workspace) (code : UInt8) : IO α := do
+  if (← IO.getEnv updateLockedVar).isNone then
+    removeFileIfExists ws.updateLockFile
+  IO.Process.exit code
+
 /-- The toolchain information of a package. -/
 structure ToolchainCandidate where
   /-- The name of the package which provided the toolchain candidate. -/
@@ -412,17 +426,18 @@ def Workspace.updateToolchain
     IO.FS.writeFile rootToolchainFile tc.toString
     let some lakeArgs := ws.lakeArgs?
       | logInfo s!"cannot auto-restart; you will need to manually restart Lake"
-        IO.Process.exit restartCode.toUInt8
+        exitUpdate ws restartCode.toUInt8
     let some elanInstall := ws.lakeEnv.elan?
       | logInfo s!"no Elan detected; you will need to manually restart Lake"
-        IO.Process.exit restartCode.toUInt8
+        exitUpdate ws restartCode.toUInt8
     logInfo s!"restarting Lake via Elan"
     let child ← IO.Process.spawn {
       cmd := elanInstall.elan.toString
       args := #["run", "--install", tc.toString, "lake"] ++ lakeArgs
-      env := ws.lakeEnv.noToolchainVars
+      -- The restarted Lake runs within this update, which holds the update lock.
+      env := ws.lakeEnv.noToolchainVars.push (updateLockedVar, some "1")
     }
-    IO.Process.exit (← child.wait).toUInt8
+    exitUpdate ws (← child.wait).toUInt8
   else
     logInfo s!"toolchain not updated; no toolchain information found"
 
@@ -531,6 +546,67 @@ def Workspace.writeManifest
   }
   manifest.save ws.manifestFile
 
+/-! ## Transactional Update -/
+
+/--
+The files a {lit}`lake update` may change, recorded before it starts
+so that a failed update can be rolled back.
+-/
+structure UpdateSnapshot where
+  /-- Contents of the manifest (if it existed). -/
+  manifest? : Option ByteArray
+  /-- Contents of the root's `lean-toolchain` (if it existed). -/
+  toolchain? : Option ByteArray
+  /-- Directories that existed in the packages directory. -/
+  pkgDirs : Array FilePath
+  /-- Checked-out revisions of the Git repositories among {lean}`pkgDirs`. -/
+  heads : Array (GitRepo × GitRev)
+
+def readBinFile? (path : FilePath) : IO (Option ByteArray) := do
+  try some <$> IO.FS.readBinFile path catch
+    | .noFileOrDirectory .. => pure none
+    | e => throw e
+
+def readDirs (dir : FilePath) : IO (Array FilePath) := do
+  let ents ← try dir.readDir catch
+    | .noFileOrDirectory .. => pure #[]
+    | e => throw e
+  ents.filterMapM fun ent => do
+    return if (← ent.path.isDir) then some ent.path else none
+
+def UpdateSnapshot.take (ws : Workspace) : IO UpdateSnapshot := do
+  let pkgDirs ← readDirs ws.pkgsDir
+  let heads ← pkgDirs.filterMapM fun (dir : FilePath) => do
+    let repo : GitRepo := ⟨dir⟩
+    unless (← repo.gitExists) do return none
+    return (repo, ·) <$> (← repo.getHeadRevision?)
+  return {
+    manifest? := ← readBinFile? ws.manifestFile
+    toolchain? := ← readBinFile? (ws.root.dir / toolchainFileName)
+    pkgDirs, heads
+  }
+
+/-- Puts the workspace back into the state recorded by {lean}`snap`. -/
+def UpdateSnapshot.restore (snap : UpdateSnapshot) (ws : Workspace) : LoggerIO PUnit := do
+  let step (what : String) (act : LoggerIO PUnit) : LoggerIO PUnit :=
+    try act catch _ => logWarning s!"rollback: failed to restore {what}"
+  for dir in (← readDirs ws.pkgsDir) do
+    unless snap.pkgDirs.contains dir do
+      step s!"'{dir}'" do
+        logInfo s!"rollback: removing '{dir}'"
+        removeDirAllIfExists dir
+  for (repo, head) in snap.heads do
+    if (← repo.getHeadRevision?) != some head then
+      step s!"'{repo}'" do
+        logInfo s!"rollback: {repo}: checking out revision '{head}'"
+        repo.checkoutDetach head
+        repo.clean
+  let restoreFile (path : FilePath) : Option ByteArray → LoggerIO PUnit
+    | some content => step s!"'{path}'" (writeBinFileAtomic path content)
+    | none => step s!"'{path}'" (removeFileIfExists path)
+  restoreFile ws.manifestFile snap.manifest?
+  restoreFile (ws.root.dir / toolchainFileName) snap.toolchain?
+
 /-- Run a package's `post_update` hooks. -/
 def Package.runPostUpdateHooks (pkg : Package) : LakeT LoggerIO PUnit := do
   unless pkg.postUpdateHooks.isEmpty do
@@ -549,11 +625,25 @@ public def Workspace.updateAndMaterialize
   (toUpdate : NameSet := {}) (leanOpts : Options := {})
   (updateToolchain := true)
 : LoggerIO Workspace := do
-  let (ws, entries) ←
-    ws.updateAndMaterializeCore toUpdate leanOpts updateToolchain
-  ws.writeManifest entries
+  withUpdateLock do
+  let snap ← UpdateSnapshot.take ws
+  let ws ← try
+      let (ws, entries) ← ws.updateAndMaterializeCore toUpdate leanOpts updateToolchain
+      ws.writeManifest entries
+      pure ws
+    catch e =>
+      logWarning "update failed; restoring the manifest, toolchain, and dependencies \
+        to their state before the update"
+      snap.restore ws
+      throw e
   ws.runLakeT do ws.packages.forM (·.runPostUpdateHooks)
   return ws
+where
+  withUpdateLock (act : LoggerIO Workspace) : LoggerIO Workspace := do
+    if (← IO.getEnv updateLockedVar).isSome then
+      act
+    else
+      withLockFile ws.updateLockFile act (what := "lake update")
 
 /--
 Check whether entries in the manifest are up-to-date,

@@ -10,6 +10,7 @@ public import Lake.Util.Version
 public import Lake.Config.Defaults
 public import Lake.Util.Git
 import Lake.Util.Error
+import Lake.Util.IO
 public import Lake.Util.FilePath
 import Lake.Util.JsonObject
 import Init.Data.Option.Coe
@@ -278,7 +279,7 @@ public def load? (file : FilePath) : IO (Option Manifest) := do
 /-- Serialize the manifest to a JSON file. -/
 public def save (self : Manifest) (manifestFile : FilePath) : IO PUnit := do
   let contents := Json.pretty self.toJson
-  IO.FS.writeFile manifestFile <| contents.push '\n'
+  writeFileAtomic manifestFile <| contents.push '\n'
 
 /-- Deserialize package entries from a (partial) JSON manifest. -/
 public def decodeEntries (data : Json) : Except String (Array PackageEntry) := do

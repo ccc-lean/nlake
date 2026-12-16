@@ -81,6 +81,24 @@ public def writeBinFileAtomicIfNew (path : FilePath) (content : ByteArray) := do
     publishFileIfNew tmpFile path
 
 /--
+Replaces the file at {lean}`path` with {lean}`content` in one atomic operation:
+writes a temporary file next to it and renames it over {lean}`path`.
+Readers see either the old or the new content, never a partial write.
+-/
+public def writeBinFileAtomic (path : FilePath) (content : ByteArray) : IO Unit := do
+  let tmpFile := path.addExtension (toString (← IO.Process.getPID) ++ ".tmp")
+  try
+    IO.FS.writeBinFile tmpFile content
+    IO.FS.rename tmpFile path
+  catch e =>
+    try IO.FS.removeFile tmpFile catch _ => pure ()
+    throw e
+
+/-- Like {lean}`writeBinFileAtomic`, for a UTF-8 encoded string. -/
+public def writeFileAtomic (path : FilePath) (content : String) : IO Unit :=
+  writeBinFileAtomic path content.toUTF8
+
+/--
 Remove a directory and all its contents.
 Like {lean}`IO.FS.removeDirAll`, but does not fail if {lean}`path` does not exist
 or if a file is first deleted by a racing process.

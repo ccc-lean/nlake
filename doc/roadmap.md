@@ -14,8 +14,8 @@
 - 基準：tag `v4.37.0`（與使用者的工具鏈、ruolean 一致）。
 - 工作目錄：`/Users/Shared/ccc/project/lean/lean4`，淺層＋sparse clone，只取出 `src/lake`、`src/LeanExport`、`tests/lake`、`doc/ccc-claude`；要看其他目錄用 `git sparse-checkout add`。
 - remote：`origin` = `ccc-lean/lean4`（fork），`upstream` = `leanprover/lean4`。
-- 建置：`cd tests/lake && lake build`，產生 `tests/lake/.lake/build/bin/lake`。
-- 測試：`tests/lake/run_test.sh tests/<名稱>`（每個測試是 `tests/lake/tests/<名稱>/test.sh`）。
+- 建置與安裝：`doc/ccc-claude/install.sh`（以 `bootstrap` 方式建置 Lake，產生 `tests/lake/.lake/build/bin/lake`，再裝成工具鏈）。
+- 測試：`LAKE=~/.local/share/lean4-lakeplus/bin/lake tests/lake/run_test.sh tests/<名稱>`。要用安裝好的工具鏈跑：建置目錄裡沒有 `Init` 與 `libLake_shared`，直接用 `.lake/build/bin/lake` 會讓部分測試失敗。
 - 安裝成工具鏈：`doc/ccc-claude/install.sh`（複製 v4.37.0 工具鏈、換掉 Lake，`elan toolchain link lean4-lakeplus`）。
 - commit：`vX.Y-by Claude Opus 5.5: …`，從 v0.1 起，每個階段一個小版號。
 
@@ -53,12 +53,14 @@
 - 測試：`tests/lake/tests/gitMirror`（含離線情境）。
 - 量測：兩個依賴同一組套件（例如 batteries）的小專案，比較 `.lake/packages` 與鏡像的總占用、第二個專案 `lake update` 的時間、斷網時能否 `lake build`。
 
-## P2 交易式 `lake update`（v0.2）
+## P2 交易式 `lake update`（v0.2）✓
+
+完成，見 [p2-transactional-update.md](p2-transactional-update.md)。`post_update` hook 不在回滾範圍（hook 在 manifest 寫好後才執行）。
 
 - manifest 以暫存檔＋rename 原子寫入。
 - 更新前記下 manifest 與各套件的 HEAD，任何一步失敗就回滾 checkout 與 manifest。
 - `.lake/update.lock` 防止兩個 update 同時執行。
-- 測試：模擬中途失敗（不存在的 rev、post-update hook 失敗），確認狀態完全還原。
+- 測試：`tests/lake/tests/updateRollback`（不存在的 repo 讓 update 中途失敗，確認狀態完全還原；並行 update 等待鎖）。
 
 ## P3 快取管理（v0.3）
 

@@ -18,7 +18,11 @@ SRC="$ELAN_HOME/toolchains/$BASE"
 [ -d "$SRC" ] || { echo "base toolchain not found: $SRC (run: elan toolchain install ${BASE//---/:})" >&2; exit 1; }
 
 echo "# building Lake"
-(cd "$REPO/tests/lake" && lake build)
+# The Lake package is built as `bootstrap` (like Lean core), which compiles C files
+# against `.lake/build/include`: point it at the base toolchain's headers.
+mkdir -p "$REPO/tests/lake/.lake/build/include"
+ln -sfn "$SRC/include/lean" "$REPO/tests/lake/.lake/build/include/lean"
+(cd "$REPO/tests/lake" && lake build && lake build Lake.All Lake:shared LeanExport:shared)
 BUILD="$REPO/tests/lake/.lake/build"
 
 echo "# copying $SRC -> $DST"
@@ -41,6 +45,24 @@ for f in "$BUILD"/lib/lean/Lake.* "$BUILD"/lib/lean/LakeMain.*; do
 done
 find "$DST/lib/lean/Lake" \( -name '*.hash' -o -name '*.trace' \) -delete
 
-elan toolchain link "$NAME" "$DST"
+# `libLake_shared` is loaded by modules that import Lake (e.g., with `precompileModules`);
+# it must match the new Lake too. Relink it from the objects of `Lake` and `LeanExport`.
+if [ "$(uname)" = Darwin ]; then
+  # Not `LeanExport.c.o.export`: the root of the `lean4export` executable defines
+  # `lean_main`, which would take over `lean`'s own `main` in processes loading it.
+  OBJS=$(find "$BUILD/ir/Lake" "$BUILD/ir/LeanExport" "$BUILD/ir/Lake.c.o.export" \
+    -name '*.c.o.export')
+  # shellcheck disable=SC2086
+  "$DST/bin/clang" -shared -o "$DST/lib/lean/libLake_shared.dylib" $OBJS \
+    --sysroot "$DST" -L "$DST/lib/lean" -L "$DST/lib" -L "$DST/lib/libc" -fuse-ld=lld \
+    -install_name @rpath/libLake_shared.dylib \
+    -lInit_shared -lleanshared -lleanshared_1 -lleanshared_2 -lleanshared_3 \
+    -lc++ -lgmp -luv -lssl -lcrypto -Wl,-undefined,dynamic_lookup -Wl,-no_fixup_chains
+else
+  echo "warning: libLake_shared not relinked on this platform" >&2
+fi
+
+# Already linked from an earlier install: the link points at `$DST`, which was just refreshed.
+elan toolchain list | grep -qx "$NAME" || elan toolchain link "$NAME" "$DST"
 echo "# installed toolchain '$NAME' at $DST"
 "$DST/bin/lake" --version

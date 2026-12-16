@@ -1,4 +1,7 @@
 name = "lake"
+# Build Lake like the Lean core does (no package prefix in symbol names),
+# so the binary and `libLake_shared` can replace those of a toolchain.
+bootstrap = true
 srcDir = "../../src/lake"
 defaultTargets = ["Lake", "lake"]
 
@@ -16,6 +19,9 @@ defaultFacets = ["shared"]
 
 [[lean_exe]]
 name = "lake"
+# Build Lake like the Lean core does (no package prefix in symbol names),
+# so the binary and `libLake_shared` can replace those of a toolchain.
+bootstrap = true
 root = "LakeMain"
 needs = ["Lake"]
 supportInterpreter = true

@@ -25,7 +25,9 @@ during a build, the lock file was deemed too disruptive for users.
 open System
 namespace Lake
 
-@[inline] public partial def busyAcquireLockFile (lockFile : FilePath) : IO PUnit := do
+@[inline] public partial def busyAcquireLockFile
+  (lockFile : FilePath) (what := "lake build")
+: IO PUnit := do
   busyLoop true
 where
   busyLoop firstTime :=
@@ -41,7 +43,7 @@ where
         if firstTime then
           let stderr ← IO.getStderr
           stderr.putStrLn s!"\
-            warning: waiting for prior `lake build` invocation to finish... \
+            warning: waiting for prior `{what}` invocation to finish... \
             (remove '{lockFile}' if stuck)"
           stderr.flush
         IO.sleep (ms := 300)
@@ -51,9 +53,10 @@ where
 /-- Busy wait to acquire the lock of `lockFile`, run `act`, and then release the lock. -/
 @[inline] public def withLockFile
   [Monad m] [MonadFinally m] [MonadLiftT IO m] (lockFile : FilePath) (act : m α)
+  (what := "lake build")
 : m α := do
   try
-    busyAcquireLockFile lockFile; act
+    busyAcquireLockFile lockFile what; act
   finally show IO _ from do
     try
       IO.FS.removeFile lockFile

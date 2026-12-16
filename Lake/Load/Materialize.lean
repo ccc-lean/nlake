@@ -117,6 +117,11 @@ where
         logWarning s!"{name}: offline; using commit '{sha}' last fetched for revision '{rev}'"
         checkoutIfNeeded sha
         return
+    -- A commit the workspace copy already holds itself (e.g., from before the mirror)
+    if rev.isFullSha1 then
+      if (← GitMirror.hasCommitTree repo rev) then
+        checkoutIfNeeded rev
+        return
     if offline then
       error (offlineMissing rev mirror)
     logInfo s!"{name}: fetching revision '{rev}' from {url}"
