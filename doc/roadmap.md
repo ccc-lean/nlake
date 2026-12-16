@@ -1,0 +1,99 @@
+# Lake 改良路線圖（ccc-lean/lean4 fork，`lake-plus` 分支）
+
+目標：讓 Lean 的套件管理像 Cargo、uv 一樣好用：依賴只下載一次、能離線、更新不會弄壞專案、清理容易，並搭配 [rupm](https://github.com/ccc-claude-opus/rupm) 的索引做到像 `cargo publish` 的發佈流程。
+
+## 原則
+
+- **不背歷史包袱**：向上相容不是目標。只要能讓 Lake 更好，可以改 `lake-manifest.json` 格式、改預設值、移除舊的相容路徑與 deprecated 的 API。舊專案需要時做一次性的自動遷移，不同時維護兩套行為。
+- **不追官方 master**：官方只接受 FRO 與固定貢獻者的 PR，這個 fork 自行發展。
+- **好的行為預設開啟**：git 鏡像、產物快取寫入、交易式更新都是預設，不是選項。
+- **每個階段都要能量測**：附測試、量測數據，結果寫進 `doc/ccc-claude/`。
+
+## 基準與工作方式
+
+- 基準：tag `v4.37.0`（與使用者的工具鏈、ruolean 一致）。
+- 工作目錄：`/Users/Shared/ccc/project/lean/lean4`，淺層＋sparse clone，只取出 `src/lake`、`src/LeanExport`、`tests/lake`、`doc/ccc-claude`；要看其他目錄用 `git sparse-checkout add`。
+- remote：`origin` = `ccc-lean/lean4`（fork），`upstream` = `leanprover/lean4`。
+- 建置：`cd tests/lake && lake build`，產生 `tests/lake/.lake/build/bin/lake`。
+- 測試：`tests/lake/run_test.sh tests/<名稱>`（每個測試是 `tests/lake/tests/<名稱>/test.sh`）。
+- 安裝成工具鏈：複製 `~/.elan/toolchains/leanprover--lean4---v4.37.0`，替換 `bin/lake`，`elan toolchain link lean4-lakeplus <目錄>`；會附安裝腳本。
+- commit：`vX.Y-by Claude Opus 5.5: …`，從 v0.1 起，每個階段一個小版號。
+
+## 現況（v4.37.0 的 Lake）
+
+已經有的：
+
+- 以內容雜湊定址的全域產物快取（`~/.cache/lake` 或 `LAKE_CACHE_DIR`），但預設只讀不寫（`enableArtifactCache` / `LAKE_ARTIFACT_CACHE`）。
+- 遠端快取：`lake cache get/put/stage/put-staged`（Reservoir 或 S3 相容端點）。
+- `LAKE_PKG_URL_MAP`：手動替換套件的 git URL。
+- `--offline`：只對 `lake new` / `lake init` 有效。
+
+缺的：
+
+- 每個工作區的 `.lake/packages/<dep>` 都是一份獨立的 git clone（`--filter=tree:0`），專案之間不共用，沒有離線模式。
+- `lake update` 直接在 `.lake/packages` 裡 checkout，最後才寫 manifest，寫入不是原子的，失敗時沒有回滾。
+- `lake cache clean` 只能整個刪掉；沒有 du，沒有跨專案 gc。
+- 增量建置不追蹤外部檔案與環境變數。
+- Reservoir 自動從 GitHub 收錄，作者無法明確發佈版本，也沒有 semver 解析。
+
+## P1 全域 git 鏡像＋離線模式（v0.1，先做）
+
+- 鏡像：`~/.cache/lake/git/<名稱>-<url雜湊>.git`（bare，完整物件；`LAKE_GIT_MIRROR_DIR` 可改位置）。
+- `.lake/packages/<dep>` 改成 `git init`＋`objects/info/alternates` 指向鏡像，只做 checkout，不再各自從網路抓。
+- 抓過的 commit 用 `refs/lake/keep/<sha>` 保住，`require` 寫的分支、tag 記在 `refs/lake/rev/<rev>`（最後一次抓到的 commit）。
+- 本機路徑依賴不經鏡像；`file://` 視為遠端（方便測試）。
+- 離線：`--offline` 擴及所有指令，也可設 `LAKE_OFFLINE=1`。
+  - 完整 sha：直接從鏡像 checkout。
+  - 分支、tag：用 `refs/lake/rev` 的最後已知值並警告。
+  - Reservoir 查詢、`lake cache get` 等網路動作：明確的錯誤訊息。
+- 鏡像被刪掉時偵測 alternates 失效並重抓（非離線時）。
+- 既有的 `.lake/packages` clone：第一次執行時自動接上鏡像。
+- 測試：`tests/lake/tests/gitMirror`、`tests/lake/tests/offline`。
+- 量測：兩個依賴同一組套件（例如 batteries）的小專案，比較 `.lake/packages` 與鏡像的總占用、第二個專案 `lake update` 的時間、斷網時能否 `lake build`。
+
+## P2 交易式 `lake update`（v0.2）
+
+- manifest 以暫存檔＋rename 原子寫入。
+- 更新前記下 manifest 與各套件的 HEAD，任何一步失敗就回滾 checkout 與 manifest。
+- `.lake/update.lock` 防止兩個 update 同時執行。
+- 測試：模擬中途失敗（不存在的 rev、post-update hook 失敗），確認狀態完全還原。
+
+## P3 快取管理（v0.3）
+
+- 產物快取寫入預設開啟。
+- 每次建置把工作區登記到 `~/.cache/lake/workspaces`。
+- `lake cache du`：產物快取、git 鏡像、各工作區 `.lake` 的占用。
+- `lake cache gc`：刪掉已不存在的工作區沒用到的產物、鏡像中沒人引用的 keep ref；支援 `--dry-run`。
+
+## P4 外部輸入追蹤（v0.4）
+
+- 套件與 lib 設定加 `trackEnv`（環境變數）、`extraDepFiles`（外部檔案），納入模組 trace。
+- 未設定時 trace 不變。
+
+## P5 與 ruolean 整合（v0.5，選做）
+
+- `lake exe` 可改用 ruolean 直接 JIT 執行 `.olean` 的 IR，跳過 C 編譯與連結（對應官方 RFC #5238）。
+
+## P6 rupm 索引與 semver 依賴（v0.6）
+
+rupm 只做索引，不集中存放套件：原始碼留在 GitHub，rupm 記錄「哪個名稱的哪個版本在哪個 repo 的哪個 commit」。
+
+rupm 端（在 rupm repo 實作）：
+
+- `rupm publish` 發佈一個**版本**，不只是收錄 repo：名稱＋semver 版本＋git tag＋commit sha。
+- 發佈時記下 `lean-toolchain`、依賴清單、該 tag 的 GitHub Release 有沒有預建產物。
+- 索引只增不刪；撤回用 yank。tag 被 force-push 改指向時，索引偵測 commit 不符並標記。
+- 提供查詢 API：某套件的所有版本、各版本的 sha、toolchain、依賴。
+
+Lake 端（這個 fork）：
+
+- 新的依賴來源：`require foo @ "^1.2"`（TOML：`version = "^1.2"`）從 rupm 索引解析 semver，挑跟專案 toolchain 相容的最新版。
+- 解析出的 git URL＋sha 交給 P1 的鏡像抓取，照樣能離線、跨專案共用。
+- manifest 記錄解析結果（名稱、版本、sha、索引來源），`lake update` 只在 semver 範圍內升級。
+- 預建產物：從該版本的 GitHub Release 下載（沿用 Lake 既有的 cloud release 機制）。
+
+## 風險
+
+- alternates 依賴鏡像存在：P1 內含偵測與重抓；P3 的 gc 不碰仍被引用的物件。
+- 完整物件鏡像比單一 `--filter=tree:0` clone 大：只有一個專案時占用可能變多，多個專案共用後總量較小，且能離線。P1 的量測會一併比較。
+- P6 依賴 rupm 網站的 API：索引離線時退回 manifest 已鎖定的 sha。
