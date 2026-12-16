@@ -64,3 +64,29 @@ where
       | .noFileOrDirectory .. => IO.eprintln <|
         s!"warning: `{lockFile}` was deleted before the lock was released"
       | e => throw e
+
+/--
+Holds an advisory lock (`flock`) on `lockFile` while running `act`: shared when
+`exclusive` is false, so any number of shared holders can run together while an
+exclusive holder waits for all of them, and the other way around. Prints
+`waitMsg` if it has to wait. The operating system releases the lock when the
+process ends, even on `Ctrl-C`, so it cannot get stuck like a lock file can.
+If the lock file cannot be opened, runs `act` without the lock.
+-/
+public def withFlock [Monad m] [MonadFinally m] [MonadLiftT IO m]
+  (lockFile : FilePath) (exclusive : Bool) (waitMsg : String) (act : m α)
+: m α := do
+  let h? ← show IO _ from do
+    try
+      if let some dir := lockFile.parent then
+        IO.FS.createDirAll dir
+      let h ← IO.FS.Handle.mk lockFile .append
+      unless (← h.tryLock exclusive) do
+        IO.eprintln waitMsg
+        h.lock exclusive
+      return some h
+    catch _ =>
+      return none
+  try act finally show IO _ from do
+    if let some h := h? then
+      try h.unlock catch _ => pure ()

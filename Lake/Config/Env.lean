@@ -9,6 +9,7 @@ prelude
 public import Lake.Config.Cache
 public import Lake.Config.InstallPath
 import Init.System.Platform
+public import Lake.Util.Lock
 
 open System
 open Lean hiding SearchPath
@@ -387,3 +388,25 @@ with more information (either through `LEAN_PATH` or through other options).
 -/
 public def leanSearchPath (env : Lake.Env) : SearchPath :=
   env.lake.libDir :: env.lean.leanLibDir :: env.leanPath
+
+/--
+The lock that `lake cache gc` holds exclusively, and builds and dependency
+updates hold shared, so `gc` never removes what a running Lake is about to use.
+It lives in the artifact cache, or else in the Git mirror directory.
+-/
+public def gcLockFile? (env : Lake.Env) : Option FilePath :=
+  (env.lakeCache?.map (·.dir / "gc.lock")) <|> (env.gitMirrorDir?.map (· / "gc.lock"))
+
+/--
+Runs `act` holding the `gc` lock shared (see `gcLockFile?`). Does nothing extra
+when the directory does not exist yet: there is nothing for `gc` to remove.
+-/
+public def withGcShared [Monad m] [MonadFinally m] [MonadLiftT IO m]
+  (env : Lake.Env) (act : m α) : m α := do
+  let some lockFile := env.gcLockFile? | act
+  let some dir := lockFile.parent | act
+  if (← show IO _ from dir.isDir) then
+    withFlock lockFile (exclusive := false)
+      "waiting for `lake cache gc` to finish" act
+  else
+    act

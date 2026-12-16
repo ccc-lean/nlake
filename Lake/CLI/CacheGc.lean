@@ -237,6 +237,12 @@ def gcArtifacts (cacheDir : FilePath) (live : Array FilePath) (days : Nat) (dryR
 
 /-- The `lake cache gc` command. -/
 public def gc (env : Env) (days : Nat) (dryRun : Bool) : LoggerIO PUnit := do
+  match env.gcLockFile? with
+  | some lockFile =>
+    withFlock lockFile (exclusive := true)
+      "waiting for running Lake builds and updates to finish" (gcCore env days dryRun)
+  | none => gcCore env days dryRun
+where gcCore (env : Env) (days : Nat) (dryRun : Bool) : LoggerIO PUnit := do
   let (live, gone) ← workspaces env
   let mut r : Report := {}
   for (file, ws) in gone do

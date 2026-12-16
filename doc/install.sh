@@ -58,11 +58,23 @@ if [ "$(uname)" = Darwin ]; then
     -install_name @rpath/libLake_shared.dylib \
     -lInit_shared -lleanshared -lleanshared_1 -lleanshared_2 -lleanshared_3 \
     -lc++ -lgmp -luv -lssl -lcrypto -Wl,-undefined,dynamic_lookup -Wl,-no_fixup_chains
+elif [ "$(uname)" = Linux ]; then
+  OBJS=$(find "$BUILD/ir/Lake" "$BUILD/ir/LeanExport" "$BUILD/ir/Lake.c.o.export" \
+    -name '*.c.o.export')
+  LEANSHARED=$(cd "$DST/lib/lean" && ls libleanshared*.so | sed 's/^lib\(.*\)\.so$/-l\1/')
+  # Symbols of the C++ runtime and of Lean's own libraries resolve when loaded into
+  # `lean` (shared objects may have undefined symbols on Linux).
+  # shellcheck disable=SC2086
+  "$DST/bin/clang" -shared -o "$DST/lib/lean/libLake_shared.so" $OBJS \
+    --sysroot "$DST" -L "$DST/lib/lean" -L "$DST/lib" -L "$DST/lib/glibc" -fuse-ld=lld \
+    -Wl,-soname,libLake_shared.so -lInit_shared $LEANSHARED
 else
   echo "warning: libLake_shared not relinked on this platform" >&2
 fi
 
 # Already linked from an earlier install: the link points at `$DST`, which was just refreshed.
-elan toolchain list | grep -qx "$NAME" || elan toolchain link "$NAME" "$DST"
+if [ -z "${NO_ELAN_LINK:-}" ]; then
+  elan toolchain list | grep -qx "$NAME" || elan toolchain link "$NAME" "$DST"
+fi
 echo "# installed toolchain '$NAME' at $DST"
 "$DST/bin/lake" --version

@@ -1,0 +1,82 @@
+# CI for lake-plus: build this fork's Lake on top of the official Lean toolchain,
+# run the whole Lake test suite, and, for a release tag, attach elan archives to
+# the GitHub release so `elan toolchain install ccc-lean/lean4:<tag>` works.
+name: lake-plus
+
+on:
+  push:
+    branches: [lake-plus]
+    tags: ['v*-lakeplus*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  BASE_TOOLCHAIN: leanprover/lean4:v4.37.0
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src/lake
+            src/LeanExport
+            tests/lake
+            doc/ccc-claude
+            .github
+      - name: Install elan and the base toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$BASE_TOOLCHAIN"
+          "$HOME/.elan/bin/elan" default "$BASE_TOOLCHAIN"
+      - name: Install zstd (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y zstd zip
+      - name: Build and install lake-plus
+        run: DST="$RUNNER_TEMP/lean4-lakeplus" NO_ELAN_LINK=1 doc/ccc-claude/install.sh
+      - name: Lake tests
+        run: |
+          git config --global user.name ci; git config --global user.email ci@example.invalid
+          git config --global init.defaultBranch master
+          doc/ccc-claude/test-all.sh "$RUNNER_TEMP/lean4-lakeplus/bin/lake" "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/results
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/')
+        run: doc/ccc-claude/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Create the release and attach the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
+                 --title "$GITHUB_REF_NAME" --notes "lake-plus on Lean ${BASE_TOOLCHAIN#*:v}"
+          gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

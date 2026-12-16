@@ -78,9 +78,9 @@
 - 套件與 lib 設定加 `trackEnv`（環境變數）、`extraDepFiles`（外部檔案），納入模組 trace。
 - 未設定時 trace 不變。
 
-## P5 與 ruolean 整合（v0.5，選做）
+## P5 穩固與發佈（v0.5）✓
 
-- `lake exe` 可改用 ruolean 直接 JIT 執行 `.olean` 的 IR，跳過 C 編譯與連結（對應官方 RFC #5238）。
+完成，見 [p5-stabilize.md](p5-stabilize.md)：`gc` 與建置／更新互鎖（flock）、CI（macOS＋Linux）、elan 可直接安裝的 release、跟進上游的流程。
 
 ## P6 rupm 索引與 semver 依賴（v0.6）
 
@@ -99,6 +99,10 @@ Lake 端（這個 fork）：
 - 解析出的 git URL＋sha 交給 P1 的鏡像抓取，照樣能離線、跨專案共用。
 - manifest 記錄解析結果（名稱、版本、sha、索引來源），`lake update` 只在 semver 範圍內升級。
 - 預建產物：從該版本的 GitHub Release 下載（沿用 Lake 既有的 cloud release 機制）。
+
+## P7 與 ruolean 整合（v0.7，選做）
+
+- `lake exe` 可改用 ruolean 直接 JIT 執行 `.olean` 的 IR，跳過 C 編譯與連結（對應官方 RFC #5238）。
 
 ## 風險
 

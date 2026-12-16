@@ -641,9 +641,9 @@ public def Workspace.updateAndMaterialize
 where
   withUpdateLock (act : LoggerIO Workspace) : LoggerIO Workspace := do
     if (← IO.getEnv updateLockedVar).isSome then
-      act
+      ws.lakeEnv.withGcShared act
     else
-      withLockFile ws.updateLockFile act (what := "lake update")
+      withLockFile ws.updateLockFile (ws.lakeEnv.withGcShared act) (what := "lake update")
 
 /--
 Check whether entries in the manifest are up-to-date,
@@ -674,7 +674,7 @@ public def Workspace.materializeDeps
   (ws : Workspace) (manifest : Manifest)
   (leanOpts : Options := {}) (reconfigure := false)
   (overrides : Array PackageEntry := #[])
-: LoggerIO Workspace := do
+: LoggerIO Workspace := ws.lakeEnv.withGcShared do
   -- Load locked dependencies
   if !manifest.packages.isEmpty && manifest.packagesDir? != some (mkRelPathString ws.relPkgsDir) then
     logWarning <|

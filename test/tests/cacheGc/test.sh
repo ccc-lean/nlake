@@ -99,6 +99,25 @@ pushd c
 test_run build --no-build
 popd
 
+echo "# TEST: builds wait for gc, and gc waits for builds"
+if command -v python3 > /dev/null; then # skip if no python3 (for flock)
+  hold_lock() { # mode seconds
+    python3 -c 'import fcntl, sys, time
+f = open(sys.argv[1], "a")
+fcntl.flock(f, fcntl.LOCK_EX if sys.argv[2] == "ex" else fcntl.LOCK_SH)
+time.sleep(float(sys.argv[3]))' "$LAKE_CACHE_DIR/gc.lock" "$1" "$2" &
+    sleep 1
+  }
+  pushd c
+  hold_lock ex 3
+  test_out "waiting for \`lake cache gc\` to finish" build
+  wait
+  hold_lock sh 3
+  test_out "waiting for running Lake builds and updates to finish" cache gc --dry-run
+  wait
+  popd
+fi
+
 echo "# TEST: a mirror no workspace uses is removed"
 rm -rf c
 test_out "1 mirrors" cache gc --older-than=0
