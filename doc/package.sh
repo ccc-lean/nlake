@@ -26,6 +26,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 # The archive holds one top-level directory, like the official releases.
 cp -R "$DST" "$STAGE/$NAME"
-tar -C "$STAGE" -cf - "$NAME" | zstd "-${ZSTD_LEVEL:-19}" -T0 -q -o "$OUT/$NAME.tar.zst" -f
+# COPYFILE_DISABLE: no AppleDouble `._*` entries from macOS tar (elan rejects them)
+COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - "$NAME" | zstd "-${ZSTD_LEVEL:-19}" -T0 -q -o "$OUT/$NAME.tar.zst" -f
 (cd "$STAGE" && zip -qry "$OUT/$NAME.zip" "$NAME")
 ls -l "$OUT/$NAME".*
