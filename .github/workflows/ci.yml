@@ -39,6 +39,12 @@ jobs:
       - name: Install zstd (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get install -y zstd zip
+      - name: Install coreutils (macOS)
+        if: runner.os == 'macOS'
+        # tests/serve needs `timeout` and `gtail`
+        run: |
+          brew install coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - name: Build and install lake-plus
         run: DST="$RUNNER_TEMP/lean4-lakeplus" NO_ELAN_LINK=1 doc/ccc-claude/install.sh
       - name: Lake tests

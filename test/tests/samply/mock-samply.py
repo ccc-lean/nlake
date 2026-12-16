@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import socketserver
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import quote
 
@@ -82,7 +83,14 @@ elif args[0] == "load":
             self.end_headers()
             self.wfile.write(profile_path.read_bytes())
 
-    with HTTPServer(("127.0.0.1", port), Handler) as server:
+    class QuickServer(HTTPServer):
+        # HTTPServer.server_bind looks up the host's FQDN, which can take ~30 s on
+        # CI machines with slow reverse DNS (macOS GitHub runners)
+        def server_bind(self):
+            socketserver.TCPServer.server_bind(self)  # without the FQDN lookup
+            self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+    with QuickServer(("127.0.0.1", port), Handler) as server:
         print("https://profiler.firefox.com/from-url/" +
               quote(f"http://127.0.0.1:{port}/testtoken/profile.json", safe=""),
               file=sys.stderr, flush=True)
