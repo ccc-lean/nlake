@@ -13,27 +13,29 @@ lake-plus 是 Lean 4 的建置工具 Lake 的改良版，以 Lean v4.37.0 為基
 
 ## 安裝
 
-用 elan 安裝 release 的工具鏈（含 Lean v4.37.0 與 lake-plus）：
+需要 [elan](https://github.com/leanprover/elan)。一行安裝最新的 release：
 
 ```bash
-elan toolchain install ccc-lean/lean4:v4.37.0-lakeplus.2
+curl -sSfL https://raw.githubusercontent.com/ccc-lean/lean4/lake-plus/doc/ccc-claude/install-release.sh | bash
 ```
 
-在專案裡使用它：
+它會用 elan 安裝官方的 `leanprover/lean4:v4.37.0`（若還沒有），下載 release 裡只含 Lake 的壓縮檔（macOS 約 45 MB），組合成 `~/.local/share/lean4-lakeplus`，並以 `lean4-lakeplus` 的名稱登記到 elan。指定版本：`… | bash -s -- v4.37.0-lakeplus.3`。
+
+在專案裡使用（只影響這台電腦，`lean-toolchain` 不變，其他人仍用官方工具鏈）：
 
 ```bash
-echo "ccc-lean/lean4:v4.37.0-lakeplus.2" > lean-toolchain
+elan override set lean4-lakeplus
 ```
 
-或只在這台電腦上覆寫某個專案（不改 `lean-toolchain`，其他人仍用官方工具鏈）：
+Lean 本身就是官方 v4.37.0，`.olean` 可以互通，依賴套件的 `lean-toolchain` 寫 `leanprover/lean4:v4.37.0` 也沒問題。Release 提供 macOS（Apple silicon）與 Linux（x86_64）。
+
+Linux 另有完整的工具鏈，可以直接用 elan 安裝，`lean-toolchain` 也能寫它（CI 用）：
 
 ```bash
-elan override set ccc-lean/lean4:v4.37.0-lakeplus.2
+elan toolchain install ccc-lean/lean4:v4.37.0-lakeplus.3
 ```
 
-Release 提供 macOS（Apple silicon）與 Linux（x86_64）。它使用的 Lean 與官方 v4.37.0 完全相同，`.olean` 可以互通，所以依賴套件的 `lean-toolchain` 寫 `leanprover/lean4:v4.37.0` 也沒問題。
-
-從原始碼安裝：在 lean4 repo 的 `lake-plus` 分支執行 `doc/ccc-claude/install.sh`，它會建好 Lake，並把它與 elan 的 v4.37.0 組合成 `~/.local/share/lean4-lakeplus`，並以 `lean4-lakeplus` 的名稱登記到 elan（`elan override set lean4-lakeplus`）。
+從原始碼安裝：在 lean4 repo 的 `lake-plus` 分支執行 `doc/ccc-claude/install.sh`，它會建好 Lake，並與 elan 的 v4.37.0 組合成同樣的 `lean4-lakeplus`。
 
 ## 依賴
 

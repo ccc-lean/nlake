@@ -28,5 +28,7 @@ trap 'rm -rf "$STAGE"' EXIT
 cp -R "$DST" "$STAGE/$NAME"
 # COPYFILE_DISABLE: no AppleDouble `._*` entries from macOS tar (elan rejects them)
 COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - "$NAME" | zstd "-${ZSTD_LEVEL:-19}" -T0 -q -o "$OUT/$NAME.tar.zst" -f
-(cd "$STAGE" && zip -qry "$OUT/$NAME.zip" "$NAME")
-ls -l "$OUT/$NAME".*
+# No `.zip`: elan prefers it to `.tar.zst` where both exist, and its zip extraction
+# writes symbolic links (e.g., `lib/libc++.so.1`) as small files holding the link
+# target, which breaks the toolchain. With only `.tar.zst`, elan uses that.
+ls -l "$OUT/$NAME.tar.zst"

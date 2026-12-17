@@ -165,7 +165,7 @@ Lean 固定在 v4.37.0：P11–P14 不跟進新版 Lean，改做 Mathlib 實測�
 
 ### P14 使用文件與發佈（v0.14）✓
 
-完成：使用說明 [README.md](README.md)；發佈 `v4.37.0-lakeplus.2`。
+完成：使用說明 [README.md](README.md)；發佈 `v4.37.0-lakeplus.2`。v0.14.1 修正發佈後發現的 Linux release 損壞與舊的 `libLake.a`，並改成只附 Lake 的發佈方式（`install-release.sh` 一行安裝），發佈 `v4.37.0-lakeplus.3`。見 [p14-release.md](p14-release.md)。
 
 - 使用者導向的 README（安裝、add／remove／publish、快取與 gc、離線、與官方 Lake 的差異）。
 - 發佈 `v4.37.0-lakeplus.2`，再用它在 `ccc-lean/index` 執行 linux 預建產物的 workflow。

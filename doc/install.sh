@@ -24,8 +24,13 @@ echo "# building Lake"
 # against `.lake/build/include`: point it at the base toolchain's headers.
 mkdir -p "$REPO/tests/lake/.lake/build/include"
 ln -sfn "$SRC/include/lean" "$REPO/tests/lake/.lake/build/include/lean"
-(cd "$REPO/tests/lake" && lake build && lake build Lake.All Lake:shared LeanExport:shared)
+(cd "$REPO/tests/lake" && lake build && lake build Lake.All Lake:shared LeanExport:shared LeanExport:static)
 BUILD="$REPO/tests/lake/.lake/build"
+# Object files of every Lake module, also those outside the `Lake` library's import
+# closure (e.g., `Lake.All`), for `libLake.a` and `libLake_shared` below.
+# shellcheck disable=SC2046
+(cd "$REPO/tests/lake" && lake build $(cd "$BUILD/ir" && find Lake -name '*.c' \
+  | sed 's/\.c$//; s|/|.|g; s/^/+/; s/$/:c.o.export/'))
 
 echo "# copying $SRC -> $DST"
 rm -rf "$DST"
@@ -46,6 +51,18 @@ for f in "$BUILD"/lib/lean/Lake.* "$BUILD"/lib/lean/LakeMain.*; do
   cp "$f" "$DST/lib/lean/"
 done
 find "$DST/lib/lean/Lake" \( -name '*.hash' -o -name '*.trace' \) -delete
+# Executables that import Lake (e.g., Batteries' `runLinter`) link these static libraries.
+# Like the official `libLake.a`, it holds every module of Lake: the `static` facet of the
+# `Lake` library would hold only those `Lake.lean` imports.
+# Members are named by path (`Lake_Build_Basic.o`): `ar` keeps one member per file name.
+OBJDIR=$(mktemp -d)
+(cd "$BUILD/ir" && find Lake Lake.c.o.export -name '*.c.o.export') | while read -r o; do
+  n=${o%.c.o.export}; cp "$BUILD/ir/$o" "$OBJDIR/${n//\//_}.o"
+done
+rm -f "$DST/lib/lean/libLake.a"
+(cd "$OBJDIR" && find . -name '*.o' -print0 | xargs -0 ar rcs "$DST/lib/lean/libLake.a")
+rm -rf "$OBJDIR"
+cp "$BUILD/lib/libLeanExport.a" "$DST/lib/lean/"
 
 # `libLake_shared` is loaded by modules that import Lake (e.g., with `precompileModules`);
 # it must match the new Lake too. Relink it from the objects of `Lake` and `LeanExport`.
@@ -60,6 +77,12 @@ if [ "$(uname)" = Darwin ]; then
     -install_name @rpath/libLake_shared.dylib \
     -lInit_shared -lleanshared -lleanshared_1 -lleanshared_2 -lleanshared_3 \
     -lc++ -lgmp -luv -lssl -lcrypto -Wl,-undefined,dynamic_lookup -Wl,-no_fixup_chains
+  # Like the official one, `lake` links `libLake_shared` instead of holding all of
+  # Lean and Lake (35 KB instead of 200 MB), so a Lake-only release is small.
+  "$DST/bin/clang" -o "$DST/bin/lake" "$BUILD/ir/LakeMain.c.o.export" \
+    --sysroot "$DST" -L "$DST/lib/lean" -L "$DST/lib" -L "$DST/lib/libc" -fuse-ld=lld \
+    -lLake_shared -lInit_shared -lleanshared_3 -lleanshared_2 -lleanshared_1 -lleanshared \
+    -Wl,-rpath,@executable_path/../lib -Wl,-rpath,@executable_path/../lib/lean
 elif [ "$(uname)" = Linux ]; then
   OBJS=$(find "$BUILD/ir/Lake" "$BUILD/ir/LeanExport" "$BUILD/ir/Lake.c.o.export" \
     -name '*.c.o.export')

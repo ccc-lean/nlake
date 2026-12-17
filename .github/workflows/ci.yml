@@ -41,7 +41,7 @@ jobs:
           "$HOME/.elan/bin/elan" default "$BASE_TOOLCHAIN"
       - name: Install zstd (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y zstd zip
+        run: sudo apt-get install -y zstd
       - name: Install coreutils (macOS)
         if: runner.os == 'macOS'
         # tests/serve needs `timeout` and `gtail`
@@ -62,7 +62,17 @@ jobs:
           path: ${{ runner.temp }}/results
       - name: Package
         if: startsWith(github.ref, 'refs/tags/')
-        run: doc/ccc-claude/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
+        # The whole toolchain (for `elan toolchain install ccc-lean/lean4:<tag>`) and the
+        # Lake-only archive (for install-release.sh, with the official base toolchain).
+        run: |
+          doc/ccc-claude/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
+          doc/ccc-claude/package-lake.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
+      - name: Check the Lake-only archive installs
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          ARCHIVE=$(ls dist/lake-plus-*.tar.gz) NAME=lakeplus-reltest DST="$RUNNER_TEMP/reltest" \
+            doc/ccc-claude/install-release.sh
+          "$RUNNER_TEMP/reltest/bin/lake" --version
       - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/')
         with:
