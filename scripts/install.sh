@@ -34,11 +34,14 @@ BUILD="$REPO/.lake/build"
 
 echo "# copying $SRC -> $DST"
 rm -rf "$DST"
-mkdir -p "$(dirname -- "$DST")"
+mkdir -p "$DST"
+# Copy the contents (`$SRC/.`): a toolchain from `elan toolchain link` is a symlink,
+# and copying the link itself would make `$DST` point at the base toolchain,
+# so replacing Lake below would overwrite the base toolchain's Lake.
 if [ "$(uname)" = Darwin ]; then
-  cp -cR "$SRC" "$DST"            # APFS clone: no extra disk space
+  cp -cR "$SRC/." "$DST"          # APFS clone: no extra disk space
 else
-  cp -a --reflink=auto "$SRC" "$DST"
+  cp -a --reflink=auto "$SRC/." "$DST"
 fi
 
 echo "# replacing Lake"
