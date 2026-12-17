@@ -338,7 +338,7 @@ def updateAndMaterializeDep
 : UpdateT LoggerIO MaterializedDep := do
   if let some entry ← fetch? dep.name then
     let matDep ← entry.materialize ws.lakeEnv ws.dir ws.relPkgsDir
-    -- lake-plus: an entry from a dependency's manifest at the commit of a version in
+    -- nlake: an entry from a dependency's manifest at the commit of a version in
     -- the package index uses that version's prebuilt build (e.g., Batteries for Aesop)
     if matDep.manifestEntry.buildUrl?.isNone then
       if let .git url rev .. := matDep.manifestEntry.src then
@@ -694,7 +694,7 @@ public def Workspace.updateAndMaterialize
         to their state before the update"
       snap.restore ws
       throw e
-  -- lake-plus: hooks may unpack builds (Mathlib's runs `cache get`); store them once
+  -- nlake: hooks may unpack builds (Mathlib's runs `cache get`); store them once
   let start? ← CacheGc.newCopiesStart? ws
   ws.runLakeT do ws.packages.forM (·.runPostUpdateHooks)
   CacheGc.linkNewCopiesIn ws start?

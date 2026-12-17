@@ -3,7 +3,7 @@ source ../common.sh
 
 ./clean.sh
 
-# Test version solving over the package index (lake-plus v0.10): Lake picks versions
+# Test version solving over the package index (nlake v0.10): Lake picks versions
 # of all index packages together, backtracking from the newest when a later
 # requirement rules a choice out, and explains requirements that cannot all hold.
 
@@ -11,7 +11,7 @@ mkdir work && cd work
 ROOT=$(pwd)
 export LAKE_INDEX_URL="file://$ROOT/index"
 export LAKE_INDEX_DIR="$ROOT/index-clones"
-LEAN_VER=$("$LAKE" --version | sed 's/.*(Lean version \([^)]*\)).*/\1/')
+LEAN_VER=$("$LAKE" --version | sed 's/.*Lean version \([^),]*\).*/\1/')
 TC="leanprover/lean4:v$LEAN_VER"
 
 # q 1.0.0 and 2.0.0

@@ -4,8 +4,8 @@ source ../common.sh
 ./clean.sh
 
 # An executable that imports Lake links the toolchain's static `libLake.a` (as
-# Batteries' `runLinter` does). lake-plus v0.14.1: the installed `libLake.a` must hold
-# all of this Lake's modules, including those only lake-plus has (`Lake.Load.Registry`).
+# Batteries' `runLinter` does). nlake v0.14.1: the installed `libLake.a` must hold
+# all of this Lake's modules, including those only nlake has (`Lake.Load.Registry`).
 
 mkdir work && cd work
 cat > lakefile.toml <<'TOML'

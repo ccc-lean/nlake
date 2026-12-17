@@ -345,7 +345,7 @@ where
     let rev ← repo.getHeadRevision
     let relPkgDir := if let some subDir := subDir? then relPkgDir / subDir else relPkgDir
     let mat ← mkDep name relPkgDir remoteUrl <| .git gitUrl rev inputRev? subDir?
-    -- lake-plus: a Git dependency at the commit of a version in the package index (same
+    -- nlake: a Git dependency at the commit of a version in the package index (same
     -- repository) uses that version's prebuilt build, like a dependency from the index
     if let some buildUrl ← Index.buildForCommit? lakeEnv dep.prettyName gitUrl rev Lean.versionString then
       logVerbose s!"{name}: the package index lists a prebuilt build of this commit"

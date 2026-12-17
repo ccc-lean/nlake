@@ -2,7 +2,7 @@
 source ../common.sh
 # cache test: let the configuration decide (common.sh makes the cache read-only)
 unset LAKE_ARTIFACT_CACHE
-# lake-plus restores (hard-links) artifacts into the build directory by default;
+# nlake restores (hard-links) artifacts into the build directory by default;
 # this test checks the outputs that stay in the cache.
 export LAKE_RESTORE_ARTIFACTS=false
 

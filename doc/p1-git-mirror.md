@@ -32,7 +32,7 @@
 ## 安裝
 
 ```bash
-doc/ccc-claude/install.sh          # 建置 Lake，複製 v4.37.0 工具鏈（APFS clone，不占空間），換掉 Lake
+scripts/install.sh          # 建置 Lake，複製 v4.37.0 工具鏈（APFS clone，不占空間），換掉 Lake
 elan override set lean4-lakeplus   # 在專案裡使用；或 lake +lean4-lakeplus <指令>
 ```
 
@@ -40,11 +40,11 @@ elan override set lean4-lakeplus   # 在專案裡使用；或 lake +lean4-lakepl
 
 ## 程式碼
 
-- `src/lake/Lake/Util/GitMirror.lean`：鏡像目錄命名、抓取、離線解析、alternates 連結。
-- `src/lake/Lake/Load/Materialize.lean`：`materializeGitRepo` 改走鏡像；離線時不連網；Reservoir 依賴離線報錯。
-- `src/lake/Lake/Config/Env.lean`：`offline`、`gitMirrorDir?`，並傳給子行程（`lake env`）。
-- `src/lake/Lake/CLI/Main.lean`、`Help.lean`：`--offline` 適用所有指令。
-- 測試：`tests/lake/tests/gitMirror`。
+- `Lake/Util/GitMirror.lean`：鏡像目錄命名、抓取、離線解析、alternates 連結。
+- `Lake/Load/Materialize.lean`：`materializeGitRepo` 改走鏡像；離線時不連網；Reservoir 依賴離線報錯。
+- `Lake/Config/Env.lean`：`offline`、`gitMirrorDir?`，並傳給子行程（`lake env`）。
+- `Lake/CLI/Main.lean`、`Help.lean`：`--offline` 適用所有指令。
+- 測試：`test/tests/gitMirror`。
 
 ## 量測
 

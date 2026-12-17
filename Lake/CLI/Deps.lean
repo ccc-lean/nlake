@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 lake-plus contributors. All rights reserved.
+Copyright (c) 2026 nlake contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 module

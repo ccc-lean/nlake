@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Install a lake-plus release as the elan toolchain `lean4-lakeplus`: downloads the
+# Install a nlake release as the elan toolchain `nlake`: downloads the
 # release's Lake-only archive (made by package-lake.sh) and combines it with the
 # official base toolchain, which elan installs if needed.
 #
-#   curl -sSfL https://raw.githubusercontent.com/ccc-lean/lean4/lake-plus/doc/ccc-claude/install-release.sh | bash
-#   curl -sSfL …/install-release.sh | bash -s -- v4.37.0-lakeplus.3     # a given release
+#   curl -sSfL https://raw.githubusercontent.com/ccc-lean/nlake/main/scripts/install-release.sh | bash
+#   curl -sSfL …/install-release.sh | bash -s -- v0.15.0     # a given release
 #
-# Then, in a project: `elan override set lean4-lakeplus`.
+# Then, in a project: `elan override set nlake`.
 # Environment: NAME (toolchain name), DST (install directory), ELAN_HOME,
 # ARCHIVE (a local Lake-only archive to install instead of downloading one).
 set -euo pipefail
 
-REPO=ccc-lean/lean4
+REPO=ccc-lean/nlake
 TAG=${1:-latest}
-NAME=${NAME:-lean4-lakeplus}
+NAME=${NAME:-nlake}
 DST=${DST:-$HOME/.local/share/$NAME}
 ELAN_HOME=${ELAN_HOME:-$HOME/.elan}
 
@@ -31,7 +31,7 @@ if [ "$TAG" = latest ] && [ -z "${ARCHIVE:-}" ]; then
   TAG=${TAG##*/}
 fi
 VERSION=${TAG#v}
-URL="https://github.com/$REPO/releases/download/$TAG/lake-plus-$VERSION-$PLATFORM.tar.gz"
+URL="https://github.com/$REPO/releases/download/$TAG/nlake-$VERSION-$PLATFORM.tar.gz"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

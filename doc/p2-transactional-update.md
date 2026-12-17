@@ -22,11 +22,11 @@
 
 ## 程式碼
 
-- `src/lake/Lake/Load/Resolve.lean`：`UpdateSnapshot`（take / restore）、`Workspace.updateAndMaterialize` 加上鎖與回滾、`exitUpdate`。
-- `src/lake/Lake/Util/IO.lean`：`writeBinFileAtomic`、`writeFileAtomic`。
-- `src/lake/Lake/Load/Manifest.lean`：`Manifest.save` 改為原子寫入。
-- `src/lake/Lake/Util/Lock.lean`：等待訊息可指定指令名稱。
-- 測試：`tests/lake/tests/updateRollback`。
+- `Lake/Load/Resolve.lean`：`UpdateSnapshot`（take / restore）、`Workspace.updateAndMaterialize` 加上鎖與回滾、`exitUpdate`。
+- `Lake/Util/IO.lean`：`writeBinFileAtomic`、`writeFileAtomic`。
+- `Lake/Load/Manifest.lean`：`Manifest.save` 改為原子寫入。
+- `Lake/Util/Lock.lean`：等待訊息可指定指令名稱。
+- 測試：`test/tests/updateRollback`。
 
 ## 驗證
 

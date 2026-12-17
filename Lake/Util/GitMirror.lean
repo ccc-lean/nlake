@@ -14,7 +14,7 @@ import Init.Data.String.Search
 /-! # Shared Git Mirrors
 
 Lake keeps one bare mirror per remote repository under a shared directory
-(by default `~/.cache/lake/git`). A workspace's copy of a Git dependency
+(by default `~/.cache/nlake/git`). A workspace's copy of a Git dependency
 (in `.lake/packages`) borrows the mirror's objects through Git's
 `objects/info/alternates` instead of fetching its own copy, so a dependency
 is downloaded once per machine rather than once per workspace,

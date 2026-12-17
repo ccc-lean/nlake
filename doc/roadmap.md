@@ -1,31 +1,31 @@
-# Lake 改良路線圖（ccc-lean/lean4 fork，`lake-plus` 分支）
+# nlake 路線圖
 
-**使用說明見 [README.md](README.md)。**
+**使用說明見 [README.md](../README.md)。** v0.1–v0.14 是 ccc-lean/lean4 的 `lake-plus` 分支（各版文件 `p*.md` 保留當時的名稱與路徑）；v0.15 起獨立為 [ccc-lean/nlake](https://github.com/ccc-lean/nlake)。
 
 目標：讓 Lean 的套件管理像 Cargo、uv 一樣好用：依賴只下載一次、能離線、更新不會弄壞專案、清理容易，並搭配 [rupm](https://github.com/ccc-claude-opus/rupm) 的索引做到像 `cargo publish` 的發佈流程。
 
 ## 原則
 
 - **不背歷史包袱**：向上相容不是目標。只要能讓 Lake 更好，可以改 `lake-manifest.json` 格式、改預設值、移除舊的相容路徑與 deprecated 的 API。舊專案需要時做一次性的自動遷移，不同時維護兩套行為。
-- **不追官方 master**：官方只接受 FRO 與固定貢獻者的 PR，這個 fork 自行發展。
+- **不追官方 master**：官方只接受 FRO 與固定貢獻者的 PR，nlake 自行發展。
 - **好的行為預設開啟**：git 鏡像、產物快取寫入、交易式更新都是預設，不是選項。
-- **每個階段都要能量測**：附測試、量測數據，結果寫進 `doc/ccc-claude/`。
+- **每個階段都要能量測**：附測試、量測數據，結果寫進 `doc/`。
 
 ## 基準與工作方式
 
 - 基準：tag `v4.37.0`（與使用者的工具鏈、ruolean 一致）。
-- 工作目錄：`/Users/Shared/ccc/project/lean/lean4`，淺層＋sparse clone，只取出 `src/lake`、`src/LeanExport`、`tests/lake`、`doc/ccc-claude`；要看其他目錄用 `git sparse-checkout add`。
-- remote：`origin` = `ccc-lean/lean4`（fork），`upstream` = `leanprover/lean4`。
-- 建置與安裝：`doc/ccc-claude/install.sh`（以 `bootstrap` 方式建置 Lake，產生 `tests/lake/.lake/build/bin/lake`，再裝成工具鏈）。
-- 測試：`LAKE=~/.local/share/lean4-lakeplus/bin/lake tests/lake/run_test.sh tests/<名稱>`。要用安裝好的工具鏈跑：建置目錄裡沒有 `Init` 與 `libLake_shared`，直接用 `.lake/build/bin/lake` 會讓部分測試失敗。
-- 安裝成工具鏈：`doc/ccc-claude/install.sh`（複製 v4.37.0 工具鏈、換掉 Lake，`elan toolchain link lean4-lakeplus`）。
+- 工作目錄：`/Users/Shared/ccc/project/lean/nlake`，remote `origin` = `ccc-lean/nlake`。
+- 結構：`Lake/`、`Lake.lean`、`LakeMain.lean`（原 lean4 的 `src/lake`）、`LeanExport/`、`test/`（原 `tests/lake`）、`scripts/`、`doc/`。
+- 建置與安裝：`scripts/install.sh`（以 `bootstrap` 方式建置 Lake，產生 `.lake/build/bin/lake`，再裝成工具鏈）。
+- 測試：`JOBS=3 scripts/test-all.sh`，或單一測試 `LAKE=~/.local/share/nlake/bin/lake test/run_test.sh tests/<名稱>`。要用安裝好的工具鏈跑：建置目錄裡沒有 `Init` 與 `libLake_shared`，直接用 `.lake/build/bin/lake` 會讓部分測試失敗。
+- 安裝成工具鏈：`scripts/install.sh`（複製 v4.37.0 工具鏈、換掉 Lake，`elan toolchain link nlake`）。
 - commit：`vX.Y-by Claude Opus 5.5: …`，從 v0.1 起，每個階段一個小版號。
 
 ## 現況（v4.37.0 的 Lake）
 
 已經有的：
 
-- 以內容雜湊定址的全域產物快取（`~/.cache/lake` 或 `LAKE_CACHE_DIR`），但預設只讀不寫（`enableArtifactCache` / `LAKE_ARTIFACT_CACHE`）。
+- 以內容雜湊定址的全域產物快取（`~/.cache/nlake` 或 `LAKE_CACHE_DIR`），但預設只讀不寫（`enableArtifactCache` / `LAKE_ARTIFACT_CACHE`）。
 - 遠端快取：`lake cache get/put/stage/put-staged`（Reservoir 或 S3 相容端點）。
 - `LAKE_PKG_URL_MAP`：手動替換套件的 git URL。
 - `--offline`：只對 `lake new` / `lake init` 有效。
@@ -42,7 +42,7 @@
 
 完成，說明與量測見 [p1-git-mirror.md](p1-git-mirror.md)。
 
-- 鏡像：`~/.cache/lake/git/<名稱>-<url雜湊>.git`（bare，完整物件；`LAKE_GIT_MIRROR_DIR` 可改位置）。
+- 鏡像：`~/.cache/nlake/git/<名稱>-<url雜湊>.git`（bare，完整物件；`LAKE_GIT_MIRROR_DIR` 可改位置）。
 - `.lake/packages/<dep>` 改成 `git init`＋`objects/info/alternates` 指向鏡像，只做 checkout，不再各自從網路抓。
 - 抓過的 commit 用 `refs/lake/keep/<sha>` 保住，`require` 寫的分支、tag 記在 `refs/lake/rev/<rev>`（最後一次抓到的 commit）。
 - 本機路徑依賴不經鏡像；`file://` 視為遠端（方便測試）。
@@ -52,7 +52,7 @@
   - Reservoir 查詢、`lake cache get` 等網路動作：明確的錯誤訊息。
 - 鏡像被刪掉時偵測 alternates 失效並重抓（非離線時）。
 - 既有的 `.lake/packages` clone：第一次執行時自動接上鏡像。
-- 測試：`tests/lake/tests/gitMirror`（含離線情境）。
+- 測試：`test/tests/gitMirror`（含離線情境）。
 - 量測：兩個依賴同一組套件（例如 batteries）的小專案，比較 `.lake/packages` 與鏡像的總占用、第二個專案 `lake update` 的時間、斷網時能否 `lake build`。
 
 ## P2 交易式 `lake update`（v0.2）✓
@@ -62,14 +62,14 @@
 - manifest 以暫存檔＋rename 原子寫入。
 - 更新前記下 manifest 與各套件的 HEAD，任何一步失敗就回滾 checkout 與 manifest。
 - `.lake/update.lock` 防止兩個 update 同時執行。
-- 測試：`tests/lake/tests/updateRollback`（不存在的 repo 讓 update 中途失敗，確認狀態完全還原；並行 update 等待鎖）。
+- 測試：`test/tests/updateRollback`（不存在的 repo 讓 update 中途失敗，確認狀態完全還原；並行 update 等待鎖）。
 
 ## P3 快取管理（v0.3）✓
 
 完成，見 [p3-cache-management.md](p3-cache-management.md)。gc 改以「現存工作區 build trace 提到的產物」加上連結數與時間判斷。
 
 - 產物快取寫入預設開啟。
-- 每次建置把工作區登記到 `~/.cache/lake/workspaces`。
+- 每次建置把工作區登記到 `~/.cache/nlake/workspaces`。
 - `lake cache du`：產物快取、git 鏡像、各工作區 `.lake` 的占用。
 - `lake cache gc`：刪掉已不存在的工作區沒用到的產物、鏡像中沒人引用的 keep ref；支援 `--dry-run`。
 
@@ -123,7 +123,7 @@ Lake 端（這個 fork）：
 
 完成，見 [p8-mathlib.md](p8-mathlib.md)。
 
-- 另外 clone 一份 mathlib，用 lake-plus 跑 update／build／cache get，量測並修 bug。
+- 另外 clone 一份 mathlib，用 nlake 跑 update／build／cache get，量測並修 bug。
 - `cache du`／`gc` 改用 Lean 實作，不依賴 `du`、`find`（Windows 可用）。
 
 ### P9 預建產物（v0.9）✓
@@ -165,10 +165,16 @@ Lean 固定在 v4.37.0：P11–P14 不跟進新版 Lean，改做 Mathlib 實測�
 
 ### P14 使用文件與發佈（v0.14）✓
 
-完成：使用說明 [README.md](README.md)；發佈 `v4.37.0-lakeplus.2`。v0.14.1 修正發佈後發現的 Linux release 損壞與舊的 `libLake.a`，並改成只附 Lake 的發佈方式（`install-release.sh` 一行安裝），發佈 `v4.37.0-lakeplus.3`。見 [p14-release.md](p14-release.md)。
+完成：使用說明 [README.md](../README.md)；發佈 `v4.37.0-lakeplus.2`。v0.14.1 修正發佈後發現的 Linux release 損壞與舊的 `libLake.a`，並改成只附 Lake 的發佈方式（`install-release.sh` 一行安裝），推了 tag `v4.37.0-lakeplus.3`。見 [p14-release.md](p14-release.md)。
 
 - 使用者導向的 README（安裝、add／remove／publish、快取與 gc、離線、與官方 Lake 的差異）。
-- 發佈 `v4.37.0-lakeplus.2`，再用它在 `ccc-lean/index` 執行 linux 預建產物的 workflow。
+- 發佈 `v0.15.0`，再用它在 `ccc-lean/index` 執行 linux 預建產物的 workflow。
+
+### P15 獨立為 nlake（v0.15）
+
+- 從 ccc-lean/lean4 分出：只保留 Lake、LeanExport、測試、文件，歷史保留（第一個 commit 是 v4.37.0 的官方 Lake）。
+- 改名 nlake：版本字串 `nlake 0.15.0 (Lake version …, Lean version …)`、工具鏈名稱 `nlake`、快取目錄 `~/.cache/nlake`（與官方 Lake 分開，`lake cache gc` 不會動到官方 Lake 的資料）。產物快取也改放這裡：官方 Lake 在 elan 底下會放在工具鏈目錄（`~/.elan/toolchains/<工具鏈>/lake/cache`），而安裝或升級 nlake 會重建工具鏈目錄，快取會跟著消失。指令與模組名稱仍是 `lake`／`Lake`（`lakefile.lean` 與 Lean server 需要）。
+- 發佈留到最後處理（使用者指示）：tag 改為 `v0.15.0` 這種格式。
 
 ### 暫緩
 

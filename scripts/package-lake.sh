@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Package the Lake of an installed lake-plus toolchain as a Lake-only release archive:
+# Package the Lake of an installed nlake toolchain as a Lake-only release archive:
 # just the files that differ from the official base toolchain (the `lake` binary,
 # Lake's modules and libraries). `install-release.sh` combines it with the base
 # toolchain from elan, so a release does not carry all of Lean (tens of MB, not 700).
 #
-#   doc/ccc-claude/package-lake.sh <tag> [toolchain dir] [outdir]
-#   e.g. doc/ccc-claude/package-lake.sh v4.37.0-lakeplus.3
+#   scripts/package-lake.sh <tag> [toolchain dir] [outdir]
+#   e.g. scripts/package-lake.sh v0.15.0
 #
 # Environment: BASE_TOOLCHAIN (default leanprover/lean4:v4.37.0), recorded in the archive.
 set -euo pipefail
 
 TAG=${1:?usage: package-lake.sh <tag> [toolchain dir] [outdir]}
-DST=${2:-$HOME/.local/share/lean4-lakeplus}
+DST=${2:-$HOME/.local/share/nlake}
 OUT=${3:-dist}
 VERSION=${TAG#v}
 BASE=${BASE_TOOLCHAIN:-leanprover/lean4:v4.37.0}
@@ -24,7 +24,7 @@ case "$(uname -s)-$(uname -m)" in
   *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
-NAME="lake-plus-$VERSION-$PLATFORM"
+NAME="nlake-$VERSION-$PLATFORM"
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT

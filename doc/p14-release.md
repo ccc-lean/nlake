@@ -2,7 +2,7 @@
 
 ## v0.14
 
-- 使用說明 [README.md](README.md)。
+- 使用說明 [README.md](../README.md)。
 - 發佈 `v4.37.0-lakeplus.2`。
 
 ## 發佈後發現的問題（v0.14.1）
@@ -33,7 +33,7 @@ macOS 的 release 原本就只有 `.tar.zst`，沒有這個問題。
 - **`install-release.sh`**：一行安裝。它用 elan 安裝基準工具鏈，下載只含 Lake 的壓縮檔並組合，再以 `lean4-lakeplus` 登記到 elan：
 
   ```bash
-  curl -sSfL https://raw.githubusercontent.com/ccc-lean/lean4/lake-plus/doc/ccc-claude/install-release.sh | bash
+  curl -sSfL https://raw.githubusercontent.com/ccc-lean/lean4/lake-plus/scripts/install-release.sh | bash
   ```
 
 - macOS 的 `lake` 改成和官方一樣動態連結 `libLake_shared`：35 KB，原本是 200 MB 的靜態執行檔。Linux 的 `lake` 仍是靜態的：`leanc` 連結執行檔時會加入靜態的 Lean 函式庫，而 Linux 上無法在本機驗證另一種連結方式。

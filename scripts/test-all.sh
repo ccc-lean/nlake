@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Run every Lake test with a given `lake` (default: the installed lake-plus toolchain).
+# Run every Lake test with a given `lake` (default: the installed nlake toolchain).
 #
-#   doc/ccc-claude/test-all.sh [path/to/lake] [outdir]
-#   JOBS=3 doc/ccc-claude/test-all.sh          # three tests at a time
+#   scripts/test-all.sh [path/to/lake] [outdir]
+#   JOBS=3 scripts/test-all.sh          # three tests at a time
 #
 # Writes one log per test and `summary.txt` to `outdir`; exits non-zero if a test
 # outside KNOWN_FAIL fails. KNOWN_FAIL lists tests that fail with official Lake too.
 set -uo pipefail
 
-REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-LAKEBIN=${1:-$HOME/.local/share/lean4-lakeplus/bin/lake}
-OUT=${2:-$REPO/tests/lake/.lake/test-results}
+REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+LAKEBIN=${1:-$HOME/.local/share/nlake/bin/lake}
+OUT=${2:-$REPO/.lake/test-results}
 # `toolchain`: needs elan to resolve toolchains over the network the way upstream CI does.
 KNOWN_FAIL=${KNOWN_FAIL:-toolchain}
 TIMEOUT_CMD=$(command -v timeout || command -v gtimeout || true)
@@ -20,7 +20,7 @@ TIMEOUT_CMD=$(command -v timeout || command -v gtimeout || true)
 JOBS=${JOBS:-1}
 
 rm -rf "$OUT"; mkdir -p "$OUT/status"
-cd "$REPO/tests/lake"
+cd "$REPO/test"
 run_one() {
   local t=$1 start r
   start=$(date +%s)

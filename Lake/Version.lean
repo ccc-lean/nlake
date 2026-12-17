@@ -31,5 +31,8 @@ public def versionString : String :=
   else
     versionStringCore
 
+/-- The version of nlake, this distribution of Lake (formerly lake-plus). -/
+public def nlakeVersion : String := "0.15.0"
+
 public def uiVersionString : String :=
-  s!"Lake version {versionString} (Lean version {Lean.versionString})"
+  s!"nlake {nlakeVersion} (Lake version {versionString}, Lean version {Lean.versionString})"

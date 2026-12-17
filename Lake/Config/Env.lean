@@ -22,7 +22,7 @@ user-specified CLI options and the process environment.
 
 namespace Lake
 
-/-- The default rupm package index (see `doc/ccc-claude/index-format.md`). -/
+/-- The default rupm package index (see `doc/index-format.md`). -/
 public def defaultIndexUrl : String := "https://github.com/ccc-lean/index"
 
 /-- A Lake environment. -/
@@ -85,7 +85,7 @@ public structure Env where
   /--
   The directory where Lake records the workspaces it has loaded, for
   {lit}`lake cache du` and {lit}`lake cache gc`. Customized by `LAKE_REGISTRY_DIR`
-  (empty disables it); defaults to `~/.cache/lake/workspaces`.
+  (empty disables it); defaults to `~/.cache/nlake/workspaces`.
   -/
   registryDir? : Option FilePath := none
   /--
@@ -172,7 +172,7 @@ public def computeToolchain : BaseIO String := do
   return ⟨cacheDir⟩
 
 @[inline] def cacheOfSystem? (cacheHome? : Option FilePath) : Option Cache :=
-  cacheHome?.map (⟨· / "lake"⟩)
+  cacheHome?.map (⟨· / "nlake"⟩)
 
 @[inline] def cacheOfToolchain? (elan? : Option ElanInstall) (toolchain : String) : Option Cache := do
   let elan ← elan?
@@ -184,11 +184,14 @@ Compute the system cache location from the process environment.
 If `none`, no system directory for workspace the cache exists.
 -/
 public def computeCache? (elan? : Option ElanInstall) (toolchain : String) : BaseIO (Option Cache) := do
+  -- nlake: the system cache (`~/.cache/nlake`) before the toolchain's directory, which
+  -- installing or upgrading nlake replaces (traces include the Lean version, so one
+  -- cache can serve several toolchains)
   if let some cache ← computeEnvCache? then
     return some cache
-  else if let some cache := cacheOfToolchain? elan? toolchain then
-    return some cache
   else if let some cache ← cacheOfSystem? <$> getSystemCacheHome? then
+    return some cache
+  else if let some cache := cacheOfToolchain? elan? toolchain then
     return some cache
   else
     return none
@@ -239,11 +242,11 @@ where
         return {env with noSystemCache := true}
       else
         return {env with lakeCache? := some ⟨dir⟩, lakeSystemCache? := some ⟨dir⟩}
-    else if let some cache := cacheOfToolchain? elan? toolchain then
-      let lakeSystemCache? ← cacheOfSystem? <$> getSystemCacheHomeAux? userHome?
-      return {env with lakeCache? := some cache, lakeSystemCache?}
+    -- nlake: the system cache first (see `computeCache?`)
     else if let some cache ← cacheOfSystem? <$> getSystemCacheHomeAux? userHome? then
       return {env with lakeCache? := some cache, lakeSystemCache? := some cache}
+    else if let some cache := cacheOfToolchain? elan? toolchain then
+      return {env with lakeCache? := some cache}
     else
       return env
   computeGitMirrorDir userHome? : BaseIO (Option FilePath) := do
@@ -251,7 +254,7 @@ where
       return none
     if let some dir ← IO.getEnv "LAKE_GIT_MIRROR_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
-    return (· / "lake" / "git") <$> (← getSystemCacheHomeAux? userHome?)
+    return (· / "nlake" / "git") <$> (← getSystemCacheHomeAux? userHome?)
   computeIndexUrl : BaseIO (Option String) := do
     if let some url ← IO.getEnv "LAKE_INDEX_URL" then
       return if url.isEmpty then none else some url
@@ -259,11 +262,11 @@ where
   computeIndexDir userHome? : BaseIO (Option FilePath) := do
     if let some dir ← IO.getEnv "LAKE_INDEX_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
-    return (· / "lake" / "index") <$> (← getSystemCacheHomeAux? userHome?)
+    return (· / "nlake" / "index") <$> (← getSystemCacheHomeAux? userHome?)
   computeRegistryDir userHome? : BaseIO (Option FilePath) := do
     if let some dir ← IO.getEnv "LAKE_REGISTRY_DIR" then
       return if dir.isEmpty then none else some ⟨dir⟩
-    return (· / "lake" / "workspaces") <$> (← getSystemCacheHomeAux? userHome?)
+    return (· / "nlake" / "workspaces") <$> (← getSystemCacheHomeAux? userHome?)
   computePkgUrlMap := do
     let some urlMapStr ← IO.getEnv "LAKE_PKG_URL_MAP" | return {}
     match Json.parse urlMapStr |>.bind fromJson? with

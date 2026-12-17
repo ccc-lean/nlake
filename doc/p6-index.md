@@ -55,17 +55,17 @@ h
 
 ## 程式碼
 
-- `src/lake/Lake/Load/Index.lean`（新）：索引的 JSON 格式、取得與讀取（`git show`）、版本選擇。
-- `src/lake/Lake/Load/Materialize.lean`：沒有來源與 scope 的依賴改從索引解析（原本直接報錯）。
-- `src/lake/Lake/Load/Manifest.lean`：`PackageEntry` 的 `version?`、`index?`。
-- `src/lake/Lake/Load/Resolve.lean`：範圍變更的 manifest 檢查、版本衝突警告。
-- `src/lake/Lake/Config/Env.lean`：`LAKE_INDEX_URL`、`LAKE_INDEX_DIR`。
-- `src/lake/Lake/CLI/Deps.lean`（新）、`Main.lean`、`Help.lean`：`lake add`、`lake outdated`、`lake tree`、`--git`。
+- `Lake/Load/Index.lean`（新）：索引的 JSON 格式、取得與讀取（`git show`）、版本選擇。
+- `Lake/Load/Materialize.lean`：沒有來源與 scope 的依賴改從索引解析（原本直接報錯）。
+- `Lake/Load/Manifest.lean`：`PackageEntry` 的 `version?`、`index?`。
+- `Lake/Load/Resolve.lean`：範圍變更的 manifest 檢查、版本衝突警告。
+- `Lake/Config/Env.lean`：`LAKE_INDEX_URL`、`LAKE_INDEX_DIR`。
+- `Lake/CLI/Deps.lean`（新）、`Main.lean`、`Help.lean`：`lake add`、`lake outdated`、`lake tree`、`--git`。
 - 版本範圍語法沿用 Lake 原有的 `VerRange`（`^`、`~`、比較子、`||`、萬用字元）。
 
 ## 測試
 
-`tests/lake/tests/index`（全部用本機 git repo，不連網）：
+`test/tests/index`（全部用本機 git repo，不連網）：
 
 - 範圍內選最新、跳過撤回的版本、優先選相同 Lean 版本、沒有相容版本時警告、沒寫範圍、範圍內沒有版本、索引中沒有該套件
 - manifest 記錄 `version`／`index`／`rev`，HEAD 與索引的 sha 相符；改範圍後的警告與 `lake update`

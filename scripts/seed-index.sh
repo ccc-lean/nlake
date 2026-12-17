@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Write package index entries (doc/ccc-claude/index-format.md) for known releases,
+# Write package index entries (doc/index-format.md) for known releases,
 # e.g. to seed the index with the packages a Mathlib release uses.
 #
-#   doc/ccc-claude/seed-index.sh <index checkout> < list
+#   scripts/seed-index.sh <index checkout> < list
 #
 # Each input line is `name url rev`: the package name, its Git URL, and a commit.
 # The version is taken from a version tag (`vX.Y.Z`) pointing at that commit;

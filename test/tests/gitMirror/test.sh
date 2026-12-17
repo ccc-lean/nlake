@@ -147,7 +147,7 @@ popd
 test_exp ! -d "$LAKE_GIT_MIRROR_DIR"
 test_exp ! -f e/.lake/packages/dep/.git/objects/info/alternates
 
-echo "# TEST: the mirror fetches commits without their history (lake-plus v0.8)"
+echo "# TEST: the mirror fetches commits without their history (nlake v0.8)"
 pushd "$ROOT/dep"
 for i in 2 3 4; do echo "def dep := $i" > Dep.lean; git commit -qam "c$i"; done
 REVN=$(git rev-parse HEAD)

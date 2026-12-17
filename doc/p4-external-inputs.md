@@ -55,14 +55,14 @@ needs = ["schema"]
 
 ## 程式碼
 
-- `src/lake/Lake/Config/LeanConfig.lean`：`trackEnv` 欄位（套件、lib、exe 共用的 `LeanConfig`，TOML 與 Lean 設定自動支援）。
-- `src/lake/Lake/Config/Package.lean`、`LeanLib.lean`、`Module.lean`：合併規則。
-- `src/lake/Lake/Build/Module.lean`：把變數值加入模組 trace（`Module.trackEnv`）。
-- 測試 `tests/lake/tests/trackEnv`：lib 層級只影響該 lib、空字串與未設定不同、套件層級影響全部、exe 層級、trace 檔記錄、`input_file` + `needs`。
+- `Lake/Config/LeanConfig.lean`：`trackEnv` 欄位（套件、lib、exe 共用的 `LeanConfig`，TOML 與 Lean 設定自動支援）。
+- `Lake/Config/Package.lean`、`LeanLib.lean`、`Module.lean`：合併規則。
+- `Lake/Build/Module.lean`：把變數值加入模組 trace（`Module.trackEnv`）。
+- 測試 `test/tests/trackEnv`：lib 層級只影響該 lib、空字串與未設定不同、套件層級影響全部、exe 層級、trace 檔記錄、`input_file` + `needs`。
 
 ## 驗證
 
-`tests/lake/tests/trackEnv` 通過。測試中關閉產物快取（`LAKE_ARTIFACT_CACHE=false`），才能直接看到 trace 的判斷；開著快取時，切回舊值會從快取取回，這是預期行為。
+`test/tests/trackEnv` 通過。測試中關閉產物快取（`LAKE_ARTIFACT_CACHE=false`），才能直接看到 trace 的判斷；開著快取時，切回舊值會從快取取回，這是預期行為。
 
 ## 限制
 

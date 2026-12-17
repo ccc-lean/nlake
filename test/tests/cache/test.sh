@@ -2,7 +2,7 @@
 source ../common.sh
 # cache test: let the configuration decide (common.sh makes the cache read-only)
 unset LAKE_ARTIFACT_CACHE
-# lake-plus restores (hard-links) artifacts into the build directory by default;
+# nlake restores (hard-links) artifacts into the build directory by default;
 # this test checks the outputs that stay in the cache.
 export LAKE_RESTORE_ARTIFACTS=false
 NO_BUILD_CODE=3
@@ -34,7 +34,7 @@ EOF
 ) -f dep.toml cache services
 
 # Verify packages without `enableArtifactCache` use the cache by default
-# (lake-plus: the artifact cache is writable unless disabled)
+# (nlake: the artifact cache is writable unless disabled)
 (unset LAKE_ARTIFACT_CACHE; test_run build -f unset.toml Test:static)
 test_exp -d "$CACHE_DIR"
 ./clean.sh

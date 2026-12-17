@@ -459,7 +459,7 @@ public def buildFileUnlessUpToDate'
   setTrace (← fetchFileTrace file text)
 
 /--
-**lake-plus.** If `file` is a separate copy of `cacheFile` (its own inode, same size),
+**nlake.** If `file` is a separate copy of `cacheFile` (its own inode, same size),
 replaces it with a hard link to `cacheFile`, so the content is stored once.
 Copies arise when a tool other than Lake unpacks a build into each project
 (Mathlib's `lake exe cache get`). Does nothing where hard links fail.
@@ -519,7 +519,7 @@ public def Cache.saveArtifact
       let r := {read := true, write := false, execution := exe}
       IO.setAccessRights file ⟨r, r, r⟩
       if (← cacheFile.pathExists) then
-        relinkCopy file cacheFile -- lake-plus: store the content once
+        relinkCopy file cacheFile -- nlake: store the content once
       else
         createParentDirs cacheFile
         if let .error e ← (IO.FS.hardLink file cacheFile).toBaseIO then
@@ -683,7 +683,7 @@ drives and/or file systems), falls back to copying the artifact to the new path.
 public def restoreArtifact (file : FilePath) (art : Artifact) (exe := false) (relink := false) :
     LogIO Artifact := do
   if (← file.pathExists) then
-    -- lake-plus: an existing separate copy of the artifact becomes a link to it
+    -- nlake: an existing separate copy of the artifact becomes a link to it
     if relink && art.path != file then relinkCopy file art.path
   else
     logVerbose s!"found artifact in cache: {art.path}"

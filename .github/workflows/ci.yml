@@ -1,12 +1,12 @@
-# CI for lake-plus: build this fork's Lake on top of the official Lean toolchain,
+# CI for nlake: build nlake's Lake on top of the official Lean toolchain,
 # run the whole Lake test suite, and, for a release tag, attach elan archives to
-# the GitHub release so `elan toolchain install ccc-lean/lean4:<tag>` works.
-name: lake-plus
+# the GitHub release so `elan toolchain install ccc-lean/nlake:<tag>` works.
+name: ci
 
 on:
   push:
-    branches: [lake-plus]
-    tags: ['v*-lakeplus*']
+    branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -20,7 +20,7 @@ jobs:
       matrix:
         # Linux only: GitHub's hosted macOS arm64 runners are rarely available
         # (jobs are dropped after 15 min in the queue). macOS is tested locally with
-        # doc/ccc-claude/test-all.sh and its archive is built with package.sh.
+        # scripts/test-all.sh and its archive is built with package.sh.
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     permissions:
@@ -28,13 +28,6 @@ jobs:
       actions: read    # "Already tested?" reads this workflow's runs
     steps:
       - uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            src/lake
-            src/LeanExport
-            tests/lake
-            doc/ccc-claude
-            .github
       - name: Install elan and the base toolchain
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
@@ -47,12 +40,12 @@ jobs:
         run: sudo apt-get install -y zstd
       - name: Install coreutils (macOS)
         if: runner.os == 'macOS'
-        # tests/serve needs `timeout` and `gtail`
+        # test/tests/serve needs `timeout` and `gtail`
         run: |
           brew install coreutils
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-      - name: Build and install lake-plus
-        run: DST="$RUNNER_TEMP/lean4-lakeplus" NO_ELAN_LINK=1 doc/ccc-claude/install.sh
+      - name: Build and install nlake
+        run: DST="$RUNNER_TEMP/nlake" NO_ELAN_LINK=1 scripts/install.sh
       - name: Already tested?
         # A release tag on a commit whose branch run passed only packages: the tests are
         # the same, and skipping them saves about ten minutes.
@@ -61,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow lake-plus.yml --branch lake-plus \
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
                 --commit "$GITHUB_SHA" --status success --json databaseId -q length || echo 0)
           echo "passed=$([ "${n:-0}" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Lake tests
@@ -69,7 +62,7 @@ jobs:
         run: |
           git config --global user.name ci; git config --global user.email ci@example.invalid
           git config --global init.defaultBranch master
-          JOBS=3 doc/ccc-claude/test-all.sh "$RUNNER_TEMP/lean4-lakeplus/bin/lake" "$RUNNER_TEMP/results"
+          JOBS=3 scripts/test-all.sh "$RUNNER_TEMP/nlake/bin/lake" "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v7
         if: always() && steps.tested.outputs.passed != 'true'
         with:
@@ -77,16 +70,16 @@ jobs:
           path: ${{ runner.temp }}/results
       - name: Package
         if: startsWith(github.ref, 'refs/tags/')
-        # The whole toolchain (for `elan toolchain install ccc-lean/lean4:<tag>`) and the
+        # The whole toolchain (for `elan toolchain install ccc-lean/nlake:<tag>`) and the
         # Lake-only archive (for install-release.sh, with the official base toolchain).
         run: |
-          doc/ccc-claude/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
-          doc/ccc-claude/package-lake.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/lean4-lakeplus" dist
+          scripts/package.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/nlake" dist
+          scripts/package-lake.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/nlake" dist
       - name: Check the Lake-only archive installs
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          ARCHIVE=$(ls dist/lake-plus-*.tar.gz) NAME=lakeplus-reltest DST="$RUNNER_TEMP/reltest" \
-            doc/ccc-claude/install-release.sh
+          ARCHIVE=$(ls dist/nlake-*.tar.gz) NAME=nlake-reltest DST="$RUNNER_TEMP/reltest" \
+            scripts/install-release.sh
           "$RUNNER_TEMP/reltest/bin/lake" --version
       - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/')
@@ -114,5 +107,5 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
-                 --title "$GITHUB_REF_NAME" --notes "lake-plus on Lean ${BASE_TOOLCHAIN#*:v}"
+                 --title "$GITHUB_REF_NAME" --notes "nlake on Lean ${BASE_TOOLCHAIN#*:v}"
           gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

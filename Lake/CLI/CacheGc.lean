@@ -389,7 +389,7 @@ def linkCopies (cacheDir : FilePath) (hashFiles : Array FilePath) (dryRun : Bool
   return r
 
 /--
-**lake-plus.** Links copies of cached artifacts that appeared under `dirs` since `since`
+**nlake.** Links copies of cached artifacts that appeared under `dirs` since `since`
 (seconds, file-system clock; see `fsNow`). Run after `lake exe` and post-update hooks,
 so a build a tool like Mathlib's `cache get` unpacks into a project is stored once.
 -/
@@ -404,7 +404,7 @@ public def linkNewCopies (cacheDir : FilePath) (dirs : Array FilePath) (since : 
     logInfo s!"linked {r.linked} new files to the artifact cache ({fmtKB r.linkedKB} saved)"
 
 /--
-**lake-plus.** When the workspace writes to the artifact cache, the file-system time
+**nlake.** When the workspace writes to the artifact cache, the file-system time
 now, to pass to `linkNewCopiesIn` after running code that may unpack builds.
 -/
 public def newCopiesStart? (ws : Workspace) : BaseIO (Option Int) := do
@@ -415,7 +415,7 @@ public def newCopiesStart? (ws : Workspace) : BaseIO (Option Int) := do
   | .ok t => return some t
   | .error _ => return none
 
-/-- **lake-plus.** Links copies of cached artifacts that the workspace's packages got since `start?`. -/
+/-- **nlake.** Links copies of cached artifacts that the workspace's packages got since `start?`. -/
 public def linkNewCopiesIn (ws : Workspace) (start? : Option Int) : LoggerIO Unit := do
   if let some since := start? then
     try linkNewCopies ws.lakeCache.dir (ws.packages.map (·.buildDir)) since

@@ -974,7 +974,7 @@ def Module.restoreNeededArtifacts (mod : Module) (cached : ModuleOutputArtifacts
   }
 
 def Module.restoreAllArtifacts (mod : Module) (cached : ModuleOutputArtifacts) : JobM ModuleOutputArtifacts := do
-  -- lake-plus: with a writable cache, separate copies become links to the cached artifacts
+  -- nlake: with a writable cache, separate copies become links to the cached artifacts
   let relink ← mod.pkg.isArtifactCacheWritable
   return {cached with
     olean := ← restoreArtifact mod.oleanFile cached.olean (relink := relink)

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build a package of the index at its latest version and pack its build directory
-# for the index's `builds` (doc/ccc-claude/p9-prebuilt.md, p13-builds.md).
+# for the index's `builds` (doc/p9-prebuilt.md, p13-builds.md).
 #
-#   doc/ccc-claude/build-prebuilt.sh [--publish] <index checkout> <package> [workdir]
+#   scripts/build-prebuilt.sh [--publish] <index checkout> <package> [workdir]
 #
-# Uses `$LAKE` (default `lake`), which must be lake-plus for the version's toolchain.
+# Uses `$LAKE` (default `lake`), which must be nlake for the version's toolchain.
 # Clones the package at its tag into <workdir>/src/<package>, runs `lake build` with
 # caches of its own under <workdir>, and writes
 # <workdir>/<package>-<version>-<platform>.tar.gz.

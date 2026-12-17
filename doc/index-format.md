@@ -1,6 +1,6 @@
 # rupm Lean 套件索引格式（第 1 版）
 
-lake-plus（v0.6 起）從這個索引解析 `version = "^1.2"` 這種依賴；rupm 的 `rupm publish` 負責寫入。索引只記錄「哪個名稱的哪個版本在哪個 repo 的哪個 commit」，不存放任何原始碼或建置產物。
+nlake（v0.6 起）從這個索引解析 `version = "^1.2"` 這種依賴；rupm 的 `rupm publish` 負責寫入。索引只記錄「哪個名稱的哪個版本在哪個 repo 的哪個 commit」，不存放任何原始碼或建置產物。
 
 ## 索引是一個 git repo
 
@@ -85,7 +85,7 @@ require batteries @ "^4.37"
 3. 選中的版本若不是給目前 Lean 建的，警告。
 4. 照 `repo` 與 `rev` 取得原始碼（經過 git 鏡像）。checkout 後確認 HEAD 就是 `rev`。
 5. 在 `lake-manifest.json` 中記下 `version` 與 `index`，之後的建置直接用鎖定的 sha，不再查索引。若該版本有符合目前 Lean 版本與平台的 `builds`，也記下 `buildUrl`。
-   以 Git 要求（直接寫 `git`、經 Reservoir，或沿用某個依賴的 `lake-manifest.json`）的依賴，若指向索引中某版本的同一個 repository、同一個 commit，也記下那個版本的 `buildUrl`（lake-plus v0.13）。
+   以 Git 要求（直接寫 `git`、經 Reservoir，或沿用某個依賴的 `lake-manifest.json`）的依賴，若指向索引中某版本的同一個 repository、同一個 commit，也記下那個版本的 `buildUrl`（nlake v0.13）。
 6. 建置時，有 `buildUrl` 的依賴先下載並解開預建產物到它的 `.lake/build`（與 GitHub release 的建置相同機制），失敗才從原始碼建置。
 
 版本範圍語法沿用 Lake 的：`^1.2`、`~1.2.3`、`>=1.0, <2.0`、`=1.2.3`、`1.x`、`*`，可用 `||` 連接。

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ensure this runs from the lake test directory
+# Ensure this runs from the test directory
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 # Build `LAKE` from this directory or use the provided one
-LAKE=${LAKE:-$(lake query lake)}
+LAKE=${LAKE:-$(cd .. && lake query lake)}
 
 # Give the test its own artifact cache, Git mirrors, and workspace registry, so it
 # neither touches the user's nor sees another test's (a cached build would mask a
 # real one). Most tests were written for a cache that is read but not written,
-# which lake-plus spells `LAKE_ARTIFACT_CACHE=read`; cache tests unset it.
-export LAKE_TEST_STATE=$(mktemp -d "${TMPDIR:-/tmp}/lake-plus-test.XXXXXX")
+# which nlake spells `LAKE_ARTIFACT_CACHE=read`; cache tests unset it.
+export LAKE_TEST_STATE=$(mktemp -d "${TMPDIR:-/tmp}/nlake-test.XXXXXX")
 trap 'rm -rf "$LAKE_TEST_STATE"' EXIT
 export LAKE_CACHE_DIR="$LAKE_TEST_STATE/cache"
 export LAKE_GIT_MIRROR_DIR="$LAKE_TEST_STATE/git"

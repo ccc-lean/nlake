@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 lake-plus contributors. All rights reserved.
+Copyright (c) 2026 nlake contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 module
@@ -22,7 +22,7 @@ import Init.Data.String.Modify
 
 A Git repository with one JSON file per package (`packages/<name>.json`) that
 lists the published versions: tag, commit, and toolchain of each.
-See `doc/ccc-claude/index-format.md`. Lake keeps a bare clone of the index next to
+See `doc/index-format.md`. Lake keeps a bare clone of the index next to
 its Git mirrors and reads the files with `git show`, so the index works offline
 once fetched.
 -/
@@ -223,7 +223,7 @@ public def Version.buildUrl? (v : Version) (leanVer : String) : Option String :=
     (b.platform == "any" || b.platform == platform)) |>.map (·.url)
 
 /--
-**lake-plus.** The prebuilt build of a Git dependency at commit `rev` of `gitUrl`: that
+**nlake.** The prebuilt build of a Git dependency at commit `rev` of `gitUrl`: that
 of the version of package `name` that the index at `env`'s URL lists at this commit
 of the same repository, if it has one for Lean `leanVer` on this platform. Fetches
 the index at most once per run (`updateQuiet?`); any problem means no build.

@@ -18,7 +18,7 @@ CI 在 Linux 上跑 `lake comparator` 測試時發現：lake-plus 預設啟用�
 
 ### 預設索引上線
 
-建立了 [`ccc-lean/index`](https://github.com/ccc-lean/index)，放入 Mathlib v4.37.0 所用的套件與 Mathlib 本身：batteries、aesop、Qq、plausible、proofwidgets（0.0.123）、LeanSearchClient、importGraph、Cli、mathlib，皆為該 release 實際鎖定的 commit。條目由 `doc/ccc-claude/seed-index.sh` 產生：輸入「名稱 URL commit」，找出指向該 commit 的版本 tag，從 GitHub 讀取該 commit 的 `lean-toolchain`。
+建立了 [`ccc-lean/index`](https://github.com/ccc-lean/index)，放入 Mathlib v4.37.0 所用的套件與 Mathlib 本身：batteries、aesop、Qq、plausible、proofwidgets（0.0.123）、LeanSearchClient、importGraph、Cli、mathlib，皆為該 release 實際鎖定的 commit。條目由 `scripts/seed-index.sh` 產生：輸入「名稱 URL commit」，找出指向該 commit 的版本 tag，從 GitHub 讀取該 commit 的 `lean-toolchain`。
 
 用預設索引從頭驗證過（未設 `LAKE_INDEX_URL`）：
 
@@ -51,10 +51,10 @@ lake remove batteries      # 或 lake rm
 
 ## 程式碼
 
-- `src/lake/Lake/CLI/Deps.lean`：`publish`、`remove`。
-- `src/lake/Lake/CLI/Main.lean`、`Help.lean`：`lake publish`（`--tag`、`--index`）、`lake remove`／`lake rm`。
-- `doc/ccc-claude/seed-index.sh`：由已知 release 產生索引條目。
-- 測試：`tests/lake/tests/index` 加上 `remove`（TOML／Lean）與 `publish`（沒有 tag、版本不符、tag 未推送、工作樹有改動、印出條目、寫入索引、重複發佈、寫入後可被解析）。
+- `Lake/CLI/Deps.lean`：`publish`、`remove`。
+- `Lake/CLI/Main.lean`、`Help.lean`：`lake publish`（`--tag`、`--index`）、`lake remove`／`lake rm`。
+- `scripts/seed-index.sh`：由已知 release 產生索引條目。
+- 測試：`test/tests/index` 加上 `remove`（TOML／Lean）與 `publish`（沒有 tag、版本不符、tag 未推送、工作樹有改動、印出條目、寫入索引、重複發佈、寫入後可被解析）。
 
 ## 發佈
 

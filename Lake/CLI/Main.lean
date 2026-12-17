@@ -1463,7 +1463,7 @@ protected def exe : CliM PUnit := do
   let ws ← loadWorkspace config
   let exe ← parseExeTargetSpec ws exeSpec
   let exeFile ← ws.runBuild exe.fetch (mkBuildConfig opts)
-  -- lake-plus: link what the program unpacked (e.g., Mathlib's `cache get`) to the cache
+  -- nlake: link what the program unpacked (e.g., Mathlib's `cache get`) to the cache
   let start? ← CacheGc.newCopiesStart? ws
   let rc ← (Lake.env exeFile.toString args.toArray).run <| mkLakeContext ws
   CacheGc.linkNewCopiesIn ws start?

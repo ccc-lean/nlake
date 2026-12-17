@@ -466,7 +466,7 @@ test_artifacts "$NUM_ARTS"
 test_run build Test --no-build
 
 # Verify a build does not fetch from a `downloadCacheService` without a writable artifact cache
-# (lake-plus: the artifact cache is writable by default, so disable it explicitly)
+# (nlake: the artifact cache is writable by default, so disable it explicitly)
 test_run -f reservoir-dep.toml update
 : > "$SERVER_LOG"
 LAKE_ARTIFACT_CACHE=false test_not_out 'optArtifactCache' -f reservoir-dep.toml -v build @service-dep/Dep

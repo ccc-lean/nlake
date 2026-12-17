@@ -3,14 +3,14 @@ source ../common.sh
 
 ./clean.sh
 
-# Test resolving dependencies from a rupm package index (lake-plus v0.6):
+# Test resolving dependencies from a rupm package index (nlake v0.6):
 # a requirement with a version but no source and no scope.
 
 mkdir work && cd work
 ROOT=$(pwd)
 export LAKE_INDEX_URL="file://$ROOT/index"
 export LAKE_INDEX_DIR="$ROOT/index-clones"
-LEAN_VER=$("$LAKE" --version | sed 's/.*(Lean version \([^)]*\)).*/\1/')
+LEAN_VER=$("$LAKE" --version | sed 's/.*Lean version \([^),]*\).*/\1/')
 TC="leanprover/lean4:v$LEAN_VER"
 
 # A package `foo` with several tagged versions

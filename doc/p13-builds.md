@@ -39,7 +39,7 @@ plausible 的 lakefile 寫 `version = "0.1.0"`，tag 與索引都是 4.37.0。`l
 
 ## 工具
 
-- `doc/ccc-claude/build-prebuilt.sh [--publish] <index checkout> <package> [workdir]`：取出套件在索引中的最新版本、在該 tag clone、用 lake-plus 建置（快取獨立）、`lake pack`；`--publish` 另外上傳到索引 repo 的 release `builds`，並用 `lake publish --build` 記錄。
+- `scripts/build-prebuilt.sh [--publish] <index checkout> <package> [workdir]`：取出套件在索引中的最新版本、在該 tag clone、用 lake-plus 建置（快取獨立）、`lake pack`；`--publish` 另外上傳到索引 repo 的 release `builds`，並用 `lake publish --build` 記錄。
 - 索引 repo 的 `.github/workflows/builds.yml`：在 GitHub 的 Linux runner 上用同一個腳本產生 linux 預建檔，並把記錄 commit 回索引（手動觸發）。它安裝 lake-plus release，需要包含上面第 2 點修正的版本，所以在 v0.14 發佈 `v4.37.0-lakeplus.2` 後執行。
 
 ## 測試

@@ -35,7 +35,11 @@ LAKE_CACHE_DIR= test_run env -d hello env printenv LAKE_CACHE_DIR
 # Test that `env` preserves the input environment for certain variables
 echo "# TEST: Setting variables for lake env"
 test_eq "foo" env env ELAN_TOOLCHAIN=foo $LAKE env printenv ELAN_TOOLCHAIN
-test_out "foo" env env -u LAKE_CACHE_DIR ELAN_HOME=/ ELAN_TOOLCHAIN=foo \
+# nlake: the system cache (`$XDG_CACHE_HOME/nlake`) comes before the toolchain's
+# directory, which installing nlake replaces; the toolchain's is the fallback
+test_eq "/xdgtest/nlake" env env -u LAKE_CACHE_DIR XDG_CACHE_HOME=/xdgtest ELAN_HOME=/ ELAN_TOOLCHAIN=foo \
+  $LAKE env printenv LAKE_CACHE_DIR
+test_out "foo" env env -u LAKE_CACHE_DIR -u XDG_CACHE_HOME -u HOME ELAN_HOME=/ ELAN_TOOLCHAIN=foo \
   $LAKE env printenv LAKE_CACHE_DIR
 LAKE_CONFIG=foo test_eq "foo" env printenv LAKE_CONFIG
 LAKE_CACHE_DIR=foo test_eq "foo" env printenv LAKE_CACHE_DIR

@@ -249,7 +249,7 @@ Checks that the root package can be published at a version tag: the working
 tree is clean, the tag (default: the version tag at HEAD) points at HEAD and is
 pushed to `origin`, and the tag matches the package's `version` if one is set.
 Then prints the version's entry for the rupm package index (see
-`doc/ccc-claude/index-format.md`): version, tag, commit, toolchain, dependencies.
+`doc/index-format.md`): version, tag, commit, toolchain, dependencies.
 
 With `--index`, adds the entry to `packages/<name>.json` in a local checkout of
 the index instead, refusing a version that is already there or a package that is

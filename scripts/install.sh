@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Install this fork's Lake as the elan toolchain `lean4-lakeplus`:
+# Install nlake as the elan toolchain `nlake`:
 # a copy of the base toolchain (default v4.37.0) whose Lake is replaced.
 #
-#   doc/ccc-claude/install.sh
-#   elan override set lean4-lakeplus   # in a project, or: lake +lean4-lakeplus build
+#   scripts/install.sh
+#   elan override set nlake   # in a project, or: lake +nlake build
 #
 # Environment: BASE_TOOLCHAIN, NAME (toolchain name), DST (install directory).
 set -euo pipefail
 
-REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 ELAN_HOME=${ELAN_HOME:-$HOME/.elan}
 # Either elan's name (`leanprover/lean4:v4.37.0`) or its directory name.
 BASE=${BASE_TOOLCHAIN:-leanprover/lean4:v4.37.0}
 BASE=${BASE//\//--}; BASE=${BASE//:/---}
-NAME=${NAME:-lean4-lakeplus}
+NAME=${NAME:-nlake}
 DST=${DST:-$HOME/.local/share/$NAME}
 SRC="$ELAN_HOME/toolchains/$BASE"
 
@@ -22,14 +22,14 @@ SRC="$ELAN_HOME/toolchains/$BASE"
 echo "# building Lake"
 # The Lake package is built as `bootstrap` (like Lean core), which compiles C files
 # against `.lake/build/include`: point it at the base toolchain's headers.
-mkdir -p "$REPO/tests/lake/.lake/build/include"
-ln -sfn "$SRC/include/lean" "$REPO/tests/lake/.lake/build/include/lean"
-(cd "$REPO/tests/lake" && lake build && lake build Lake.All Lake:shared LeanExport:shared LeanExport:static)
-BUILD="$REPO/tests/lake/.lake/build"
+mkdir -p "$REPO/.lake/build/include"
+ln -sfn "$SRC/include/lean" "$REPO/.lake/build/include/lean"
+(cd "$REPO" && lake build && lake build Lake.All Lake:shared LeanExport:shared LeanExport:static)
+BUILD="$REPO/.lake/build"
 # Object files of every Lake module, also those outside the `Lake` library's import
 # closure (e.g., `Lake.All`), for `libLake.a` and `libLake_shared` below.
 # shellcheck disable=SC2046
-(cd "$REPO/tests/lake" && lake build $(cd "$BUILD/ir" && find Lake -name '*.c' \
+(cd "$REPO" && lake build $(cd "$BUILD/ir" && find Lake -name '*.c' \
   | sed 's/\.c$//; s|/|.|g; s/^/+/; s/$/:c.o.export/'))
 
 echo "# copying $SRC -> $DST"

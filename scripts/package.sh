@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Package an installed lake-plus toolchain as an elan release archive, named like
-# the official ones, so that `elan toolchain install ccc-lean/lean4:<tag>` works
+# Package an installed nlake toolchain as an elan release archive, named like
+# the official ones, so that `elan toolchain install ccc-lean/nlake:<tag>` works
 # once the archive is attached to the GitHub release `<tag>` of the fork.
 #
-#   doc/ccc-claude/package.sh <tag> [toolchain dir] [outdir]
-#   e.g. doc/ccc-claude/package.sh v4.37.0-lakeplus.5
+#   scripts/package.sh <tag> [toolchain dir] [outdir]
+#   e.g. scripts/package.sh v0.15.0
 set -euo pipefail
 
 TAG=${1:?usage: package.sh <tag> [toolchain dir] [outdir]}
-DST=${2:-$HOME/.local/share/lean4-lakeplus}
+DST=${2:-$HOME/.local/share/nlake}
 OUT=${3:-dist}
 VERSION=${TAG#v}
 

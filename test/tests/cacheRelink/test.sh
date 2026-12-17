@@ -3,7 +3,7 @@ source ../common.sh
 
 ./clean.sh
 
-# lake-plus v0.11: outputs that are separate copies of artifacts already in the
+# nlake v0.11: outputs that are separate copies of artifacts already in the
 # writable cache become hard links to them, on restore and on ingest. Copies arise
 # when a tool other than Lake unpacks a build into each project (Mathlib's cache).
 

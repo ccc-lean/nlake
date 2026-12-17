@@ -13,16 +13,16 @@
 
 ## 程式碼
 
-- `src/lake/Lake/CLI/CacheGc.lean`：`du`、`gc`。
-- `src/lake/Lake/Load/Registry.lean`：工作區登記；`Lake/Load/Workspace.lean` 的 `loadWorkspace` 呼叫它。
-- `src/lake/Lake/Config/Env.lean`：`registryDir?`。
-- `src/lake/Lake/Config/Monad.lean`、`Config/Workspace.lean`：產物快取預設寫入；`Config/Env.lean` 的 `artifactCacheReadOnly`（`read` 模式）。
-- `src/lake/Lake/CLI/Main.lean`、`Help.lean`：`cache du`、`cache gc`、`--dry-run`、`--older-than`。
-- 測試：`tests/lake/tests/cacheGc`；`tests/cache`、`tests/cacheTransfer`、`tests/env` 改成新的預設值並檢查 `read`；`tests/common.sh` 隔離測試狀態。
+- `Lake/CLI/CacheGc.lean`：`du`、`gc`。
+- `Lake/Load/Registry.lean`：工作區登記；`Lake/Load/Workspace.lean` 的 `loadWorkspace` 呼叫它。
+- `Lake/Config/Env.lean`：`registryDir?`。
+- `Lake/Config/Monad.lean`、`Config/Workspace.lean`：產物快取預設寫入；`Config/Env.lean` 的 `artifactCacheReadOnly`（`read` 模式）。
+- `Lake/CLI/Main.lean`、`Help.lean`：`cache du`、`cache gc`、`--dry-run`、`--older-than`。
+- 測試：`test/tests/cacheGc`；`tests/cache`、`tests/cacheTransfer`、`tests/env` 改成新的預設值並檢查 `read`；`tests/common.sh` 隔離測試狀態。
 
 ## 測試環境
 
-`tests/lake/tests/common.sh` 讓每個測試用自己的暫存目錄當產物快取、git 鏡像與工作區登記（測試在 `lake env` 底下執行，會帶入使用者的設定，所以直接覆寫），並預設 `LAKE_ARTIFACT_CACHE=read`（多數測試是照官方「可讀不寫」寫的）。依賴套件設定開啟快取的測試（`cache`、`cacheTransfer`、`cacheGc`、`ltarStable`）自行 `unset`。之前沒有隔離時，一個測試寫進 `~/.cache/lake` 的產物會讓後面的測試直接從快取取得，掩蓋了真正的建置。
+`test/tests/common.sh` 讓每個測試用自己的暫存目錄當產物快取、git 鏡像與工作區登記（測試在 `lake env` 底下執行，會帶入使用者的設定，所以直接覆寫），並預設 `LAKE_ARTIFACT_CACHE=read`（多數測試是照官方「可讀不寫」寫的）。依賴套件設定開啟快取的測試（`cache`、`cacheTransfer`、`cacheGc`、`ltarStable`）自行 `unset`。之前沒有隔離時，一個測試寫進 `~/.cache/lake` 的產物會讓後面的測試直接從快取取得，掩蓋了真正的建置。
 
 ## 量測
 

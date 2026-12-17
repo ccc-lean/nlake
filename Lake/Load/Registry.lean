@@ -13,7 +13,7 @@ import Init.Data.String.Search
 /-! # Workspace Registry
 
 Lake records every workspace it loads in a registry directory
-(by default `~/.cache/lake/workspaces`): one small file per workspace,
+(by default `~/.cache/nlake/workspaces`): one small file per workspace,
 named after a hash of its path and containing the path.
 `lake cache du` and `lake cache gc` use it to find what the shared
 caches (artifacts and Git mirrors) are still used by.

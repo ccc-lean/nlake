@@ -47,7 +47,7 @@ pushd b; test_run build; popd
 test -f a/.lake/build/lib/lean/A.olean
 test -f a/.lake/packages/dep/.lake/build/lib/lean/Dep.olean
 
-echo "# TEST: gc turns copies of cached artifacts into hard links (lake-plus v0.8)"
+echo "# TEST: gc turns copies of cached artifacts into hard links (nlake v0.8)"
 # as when a tool other than Lake unpacks a build into each project (Mathlib's cache)
 links() { ls -l "$1" | awk '{print $2}'; }
 OLEAN=a/.lake/build/lib/lean/A.olean
