@@ -153,15 +153,18 @@ Lean 固定在 v4.37.0：P11–P14 不跟進新版 Lean，改做 Mathlib 實測�
 - 只走訪 build 目錄、只看變過的目錄、直接算出快取路徑、平行處理。
 - 結果：`lake cache gc` 127–176 s → 9 s；連結 6.4 萬個檔案約 100 s → 55 s（剩下的是 APFS `link()` 本身）。
 
-### P13 索引補上更多預建產物（v0.13）
+### P13 索引補上更多預建產物（v0.13）✓
 
-- aesop、Qq、plausible、ProofWidgets 等的 darwin_aarch64 預建產物（本機打包）；`ccc-lean/index` 加 GitHub workflow 產生 linux 預建產物。
-- 完成標準：依賴這些套件的新專案第一次建置不重編它們。
+完成，見 [p13-builds.md](p13-builds.md)。
+
+- 索引中 8 個套件都有 darwin_aarch64 預建產物（本機打包，`build-prebuilt.sh`）；`ccc-lean/index` 加了產生 linux 預建產物的 workflow（v0.14 發佈後執行）。
+- 實測發現間接依賴（如 aesop 帶進的 batteries）拿不到預建產物：改成 Git 依賴只要指向索引中某版本的 commit 就使用它的預建產物。
+- 結果：要求其中 7 個套件的新專案，第一次建置 8 個套件一個模組都不編譯。
 
 ### P14 使用文件與發佈（v0.14）
 
 - 使用者導向的 README（安裝、add／remove／publish、快取與 gc、離線、與官方 Lake 的差異）。
-- 發佈 `v4.37.0-lakeplus.2`。
+- 發佈 `v4.37.0-lakeplus.2`，再用它在 `ccc-lean/index` 執行 linux 預建產物的 workflow。
 
 ### 暫緩
 

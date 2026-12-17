@@ -337,7 +337,17 @@ def updateAndMaterializeDep
   (ws : Workspace) (pkg : Package) (dep : Dependency) (solution : Solve.Solution := {})
 : UpdateT LoggerIO MaterializedDep := do
   if let some entry ← fetch? dep.name then
-    entry.materialize ws.lakeEnv ws.dir ws.relPkgsDir
+    let matDep ← entry.materialize ws.lakeEnv ws.dir ws.relPkgsDir
+    -- lake-plus: an entry from a dependency's manifest at the commit of a version in
+    -- the package index uses that version's prebuilt build (e.g., Batteries for Aesop)
+    if matDep.manifestEntry.buildUrl?.isNone then
+      if let .git url rev .. := matDep.manifestEntry.src then
+        if let some buildUrl ← Index.buildForCommit? ws.lakeEnv dep.prettyName url rev
+            Lean.versionString then
+          let entry := {matDep.manifestEntry with buildUrl? := some buildUrl}
+          store matDep.name entry
+          return {matDep with manifestEntry := entry}
+    return matDep
   else
     let inherited := !pkg.isRoot
     /-

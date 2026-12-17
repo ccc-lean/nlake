@@ -14,6 +14,7 @@ import Lake.Load.Workspace
 import Init.Data.String.Basic
 import Init.Data.String.TakeDrop
 import Init.Data.String.Search
+import Std.Data.TreeMap.Raw.Basic
 
 /-! # Dependency commands: `lake add`, `lake outdated`, `lake tree` -/
 
@@ -241,6 +242,20 @@ public def remove (config : LoadConfig) (name : String) : LoggerIO PUnit := do
 
 /-! ## `lake publish` -/
 
+/-- JSON with two-space indentation and one entry per line (as `jq` writes it), for index files. -/
+partial def jsonText (j : Json) (ind : String := "") : String :=
+  let ind' := ind ++ "  "
+  match j with
+  | .arr xs =>
+    if xs.isEmpty then "[]" else
+      "[\n" ++ ",\n".intercalate (xs.toList.map fun x => ind' ++ jsonText x ind') ++ "\n" ++ ind ++ "]"
+  | .obj kvs =>
+    let entries := kvs.toList
+    if entries.isEmpty then "{}" else
+      "{\n" ++ ",\n".intercalate (entries.map fun (k, v) =>
+        ind' ++ (Json.str k).compress ++ ": " ++ jsonText v ind') ++ "\n" ++ ind ++ "}"
+  | other => other.compress
+
 /-- An HTTPS URL for a Git remote URL (`git@github.com:o/r.git` → `https://github.com/o/r`). -/
 def httpsUrl (url : String) : String :=
   let url := url.trimAscii.copy
@@ -283,8 +298,12 @@ public def publish (ws : Workspace) (tag? : Option String) (index? : Option File
     | error s!"tag '{tag}' not found"
   unless tagRev == head do
     error s!"tag '{tag}' points to {tagRev}, not HEAD ({head}); check out the tag first"
-  if pkg.version != {} && pkg.version != ver then
-    error s!"the package version is {pkg.version}, but the tag says {ver}"
+  -- Checked when adding a new version; a build may be added to a version the index
+  -- already lists at this commit even if the package configuration says otherwise.
+  let checkVersion : LoggerIO Unit := do
+    if pkg.version != {} && pkg.version != ver then
+      error s!"the package version is {pkg.version}, but the tag says {ver}"
+  if buildUrl?.isNone then checkVersion -- always a new version: report it early
   let some remote ← repo.captureGit? #["remote", "get-url", Git.defaultRemote]
     | error s!"{pkg.prettyName}: no `{Git.defaultRemote}` remote to publish from"
   let url := httpsUrl remote
@@ -313,7 +332,7 @@ public def publish (ws : Workspace) (tag? : Option String) (index? : Option File
     ("version", toString ver), ("tag", tag), ("rev", head), ("toolchain", toolchain),
     ("deps", Json.arr deps), ("yanked", false), ("builds", Json.arr build?.toArray)]
   let some dir := index?
-    | IO.println entry.pretty
+    | checkVersion; IO.println (jsonText entry)
   let file := dir / "packages" / s!"{pkg.prettyName}.json"
   let pkgJson ← id do
     if (← file.pathExists) then
@@ -342,12 +361,14 @@ public def publish (ws : Workspace) (tag? : Option String) (index? : Option File
         let v := v.setObjVal! "builds" (Json.arr (bs.push build))
         pure <| json.setObjVal! "versions" (Json.arr (vs.set! i v))
       else
+        checkVersion
         pure <| json.setObjVal! "versions" (Json.arr (vs.push entry))
     else
+      checkVersion
       pure <| Json.mkObj [("name", pkg.prettyName), ("repo", url),
         ("description", pkg.description), ("versions", Json.arr #[entry])]
   IO.FS.createDirAll (dir / "packages")
-  IO.FS.writeFile file (pkgJson.pretty ++ "\n")
+  IO.FS.writeFile file (jsonText pkgJson ++ "\n")
   let what := if buildUrl?.isSome then s!"{pkg.prettyName} {ver} (with a build for \
     {toolchain} on {if pkg.isPlatformIndependent then "any platform" else Index.platform})"
     else s!"{pkg.prettyName} {ver}"

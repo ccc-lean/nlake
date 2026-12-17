@@ -277,6 +277,27 @@ test_run publish --index "$ROOT/index-checkout" --build "file://$ROOT/baz-build.
 test_exp "$(jq -r '.versions[0].builds[0].url' "$ROOT/index-checkout/packages/baz.json")" = "file://$ROOT/baz-build.tar.gz"
 test_err "already lists a build" publish --index "$ROOT/index-checkout" --build "file://$ROOT/other.tar.gz"
 popd
+# index files are written one entry per line with two-space indentation
+test_exp "$(sed -n 2p "$ROOT/index-checkout/packages/baz.json")" = '  "description": "a test package",'
+# a build may be added to a version the index lists at this commit even if the
+# package configuration's version differs (the index was seeded from the tags)
+git init -q --bare qux-remote.git
+mkdir qux && pushd qux
+printf 'name = "qux"\nversion = "0.1.0"\n[[lean_lib]]\nname = "Qux"\n' > lakefile.toml
+echo 'def qux := 1' > Qux.lean
+echo "$TC" > lean-toolchain
+init_git
+git remote add origin "$ROOT/qux-remote.git"
+git tag v4.0.0
+git push -q origin master v4.0.0
+test_err "the package version is 0.1.0, but the tag says 4.0.0" publish --index "$ROOT/index-checkout"
+cat > "$ROOT/index-checkout/packages/qux.json" <<JSON
+{"name": "qux", "repo": "$ROOT/qux-remote",
+ "versions": [{"version": "4.0.0", "tag": "v4.0.0", "rev": "$(git rev-parse HEAD)", "toolchain": "$TC"}]}
+JSON
+test_out "with a build" publish --index "$ROOT/index-checkout" --build "file://$ROOT/qux-build.tar.gz"
+test_exp "$(jq -r '.versions[0].builds[0].url' "$ROOT/index-checkout/packages/qux.json")" = "file://$ROOT/qux-build.tar.gz"
+popd
 pushd "$ROOT/index-checkout"
 git add -A; git commit -qm "baz 0.2.0: prebuilt build"
 popd
@@ -293,4 +314,48 @@ test_exp "$(jq -r '.packages[0].buildUrl' lake-manifest.json)" = "file://$ROOT/b
 test_out "Built K" build K
 no_match_text "Built Baz" produced.out
 test -f .lake/packages/baz/.lake/build/lib/lean/Baz.olean
+popd
+
+echo "# TEST: a Git dependency at the commit of an index version uses its prebuilt build"
+mk_app m "[[require]]
+name = \"baz\"
+git = \"$ROOT/baz-remote.git\"
+rev = \"v0.2.0\"
+[[lean_lib]]
+name = \"M\""
+pushd m
+echo 'import Baz
+#eval baz' > M.lean
+LAKE_INDEX_URL="file://$ROOT/index-checkout" test_run update --keep-toolchain
+test_exp "$(jq -r '.packages[] | select(.name == "baz") | .buildUrl' lake-manifest.json)" = "file://$ROOT/baz-build.tar.gz"
+test_out "Built M" build M
+no_match_text "Built Baz" produced.out
+popd
+
+echo "# TEST: so does one pinned in a dependency's manifest (like Batteries for Aesop)"
+git init -q --bare hub-remote.git
+mkdir hub && pushd hub
+printf 'name = "hub"\n[[require]]\nname = "baz"\ngit = "%s"\nrev = "v0.2.0"\n[[lean_lib]]\nname = "Hub"\n' "$ROOT/baz-remote.git" > lakefile.toml
+echo 'import Baz
+def hub := baz' > Hub.lean
+echo "$TC" > lean-toolchain
+test_run update --keep-toolchain # index disabled: the manifest pins baz without a build
+test_exp "$(jq -r '.packages[] | select(.name == "baz") | .buildUrl // "none"' lake-manifest.json)" = none
+init_git
+git remote add origin "$ROOT/hub-remote.git"
+git push -q origin master
+popd
+mk_app n "[[require]]
+name = \"hub\"
+git = \"$ROOT/hub-remote.git\"
+rev = \"master\"
+[[lean_lib]]
+name = \"N\""
+pushd n
+echo 'import Hub
+#eval hub' > N.lean
+LAKE_INDEX_URL="file://$ROOT/index-checkout" test_run update --keep-toolchain
+test_exp "$(jq -r '.packages[] | select(.name == "baz") | .buildUrl' lake-manifest.json)" = "file://$ROOT/baz-build.tar.gz"
+test_out "Built N" build N
+no_match_text "Built Baz" produced.out
 popd

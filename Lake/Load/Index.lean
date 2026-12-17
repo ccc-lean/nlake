@@ -16,6 +16,7 @@ import Lake.Util.IO
 import Init.Data.String.Basic
 import Init.Data.String.TakeDrop
 import Init.Data.String.Search
+import Init.Data.String.Modify
 
 /-! # The rupm package index
 
@@ -151,6 +152,42 @@ public def update (env : Env) (url : String) : LoggerIO GitRepo := do
     error s!"could not fetch the package index {url}"
   return repo
 
+/- Index URLs a quiet lookup (`updateQuiet?`) already tried to fetch in this Lake run. -/
+builtin_initialize triedQuietly : IO.Ref (Array String) ← IO.mkRef #[]
+
+/--
+The local clone of the index at `url` for an optional lookup (prebuilt builds of Git
+dependencies): fetches it at most once per Lake run, says so only in verbose output,
+and on failure uses an earlier copy or returns `none` instead of failing.
+-/
+public def updateQuiet? (env : Env) (url : String) : LoggerIO (Option GitRepo) := do
+  let some repo := localRepo env url | return none
+  try
+    GitMirror.ensure repo
+    let fetched ← repo.testGit #["rev-parse", "--verify", "--quiet", indexRef]
+    if env.offline || (← fetchedThisRun.get).contains url || (← triedQuietly.get).contains url then
+      return if fetched then some repo else none
+    triedQuietly.modify (·.push url)
+    logVerbose s!"updating the package index {url}"
+    if (← repo.testExecGit #["fetch", "--quiet", "--no-tags", url, s!"+HEAD:{indexRef}"]) then
+      fetchedThisRun.modify (·.push url)
+      return some repo
+    return if fetched then some repo else none
+  catch _ =>
+    return none
+
+/-- Whether two Git URLs name the same repository (ignoring scheme, `.git`, and case). -/
+public def sameRepo (a b : String) : Bool :=
+  norm a == norm b
+where
+  norm (u : String) : String :=
+    let u := u.trimAscii.copy.map Char.toLower
+    let u := if u.startsWith "git@" then (u.drop 4).copy.map (fun c => if c == ':' then '/' else c) else u
+    let u := if u.startsWith "https://" then (u.drop 8).copy
+      else if u.startsWith "http://" then (u.drop 7).copy else u
+    let u := if u.endsWith "/" then (u.dropEnd 1).copy else u
+    if u.endsWith ".git" then (u.dropEnd 4).copy else u
+
 /-- Reads a package's entry from the local index clone. -/
 public def readPackage? (repo : GitRepo) (name : String) : LoggerIO (Option Package) := do
   let some text ← repo.captureGit? #["show", s!"{indexRef}:packages/{name}.json"]
@@ -184,6 +221,21 @@ public def Version.buildUrl? (v : Version) (leanVer : String) : Option String :=
   v.builds.find? (fun b =>
     toolchainLeanVersion b.toolchain == leanVer &&
     (b.platform == "any" || b.platform == platform)) |>.map (·.url)
+
+/--
+**lake-plus.** The prebuilt build of a Git dependency at commit `rev` of `gitUrl`: that
+of the version of package `name` that the index at `env`'s URL lists at this commit
+of the same repository, if it has one for Lean `leanVer` on this platform. Fetches
+the index at most once per run (`updateQuiet?`); any problem means no build.
+-/
+public def buildForCommit? (env : Env) (name gitUrl rev leanVer : String) : LoggerIO (Option String) := do
+  let some url := env.indexUrl? | return none
+  let some index ← updateQuiet? env url | return none
+  let pkg? ← try readPackage? index name catch _ => pure none
+  let some pkg := pkg? | return none
+  unless sameRepo pkg.repo gitUrl do return none
+  let some v := pkg.versions.find? (·.rev == rev) | return none
+  return v.buildUrl? leanVer
 
 /--
 The version to use for a requirement: the newest version (not yanked) in `range`

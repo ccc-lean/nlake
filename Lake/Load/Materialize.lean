@@ -344,7 +344,13 @@ where
     materializeGitRepo name repo gitUrl inputRev? lakeEnv.gitMirrorDir? lakeEnv.offline
     let rev ← repo.getHeadRevision
     let relPkgDir := if let some subDir := subDir? then relPkgDir / subDir else relPkgDir
-    mkDep name relPkgDir remoteUrl <| .git gitUrl rev inputRev? subDir?
+    let mat ← mkDep name relPkgDir remoteUrl <| .git gitUrl rev inputRev? subDir?
+    -- lake-plus: a Git dependency at the commit of a version in the package index (same
+    -- repository) uses that version's prebuilt build, like a dependency from the index
+    if let some buildUrl ← Index.buildForCommit? lakeEnv dep.prettyName gitUrl rev Lean.versionString then
+      logVerbose s!"{name}: the package index lists a prebuilt build of this commit"
+      return {mat with manifestEntry := {mat.manifestEntry with buildUrl? := some buildUrl}}
+    return mat
   @[inline] mkDep name relPkgDir remoteUrl src : LoggerIO MaterializedDep := do
     let pkgDir := wsDir / relPkgDir
     let some pkgDir ← resolvePath? pkgDir
