@@ -1,5 +1,7 @@
 # Lake 改良路線圖（ccc-lean/lean4 fork，`lake-plus` 分支）
 
+**使用說明見 [README.md](README.md)。**
+
 目標：讓 Lean 的套件管理像 Cargo、uv 一樣好用：依賴只下載一次、能離線、更新不會弄壞專案、清理容易，並搭配 [rupm](https://github.com/ccc-claude-opus/rupm) 的索引做到像 `cargo publish` 的發佈流程。
 
 ## 原則
@@ -161,7 +163,9 @@ Lean 固定在 v4.37.0：P11–P14 不跟進新版 Lean，改做 Mathlib 實測�
 - 實測發現間接依賴（如 aesop 帶進的 batteries）拿不到預建產物：改成 Git 依賴只要指向索引中某版本的 commit 就使用它的預建產物。
 - 結果：要求其中 7 個套件的新專案，第一次建置 8 個套件一個模組都不編譯。
 
-### P14 使用文件與發佈（v0.14）
+### P14 使用文件與發佈（v0.14）✓
+
+完成：使用說明 [README.md](README.md)；發佈 `v4.37.0-lakeplus.2`。
 
 - 使用者導向的 README（安裝、add／remove／publish、快取與 gc、離線、與官方 Lake 的差異）。
 - 發佈 `v4.37.0-lakeplus.2`，再用它在 `ccc-lean/index` 執行 linux 預建產物的 workflow。
