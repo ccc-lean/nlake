@@ -23,6 +23,9 @@ jobs:
         # doc/ccc-claude/test-all.sh and its archive is built with package.sh.
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read    # "Already tested?" reads this workflow's runs
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,13 +53,25 @@ jobs:
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - name: Build and install lake-plus
         run: DST="$RUNNER_TEMP/lean4-lakeplus" NO_ELAN_LINK=1 doc/ccc-claude/install.sh
+      - name: Already tested?
+        # A release tag on a commit whose branch run passed only packages: the tests are
+        # the same, and skipping them saves about ten minutes.
+        id: tested
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow lake-plus.yml --branch lake-plus \
+                --commit "$GITHUB_SHA" --status success --json databaseId -q length || echo 0)
+          echo "passed=$([ "${n:-0}" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Lake tests
+        if: steps.tested.outputs.passed != 'true'
         run: |
           git config --global user.name ci; git config --global user.email ci@example.invalid
           git config --global init.defaultBranch master
-          doc/ccc-claude/test-all.sh "$RUNNER_TEMP/lean4-lakeplus/bin/lake" "$RUNNER_TEMP/results"
+          JOBS=3 doc/ccc-claude/test-all.sh "$RUNNER_TEMP/lean4-lakeplus/bin/lake" "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.tested.outputs.passed != 'true'
         with:
           name: test-results-${{ matrix.os }}
           path: ${{ runner.temp }}/results

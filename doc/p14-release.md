@@ -45,3 +45,11 @@ macOS 的 release 原本就只有 `.tar.zst`，沒有這個問題。
 
 - `v4.37.0-lakeplus.3`：修正以上問題。
 - 索引中除 mathlib 外的 8 個套件都有 macOS 預建檔；Linux 預建檔由索引 repo 的 workflow 產生。
+
+## 加快發佈與測試（v0.14.2）
+
+v0.14 的發佈大多花在等待：分支 CI 通過才打 tag，tag 的 CI 又把同一個 commit 重測一次，之後從本機上傳 730 MB。v0.14.2 的改動：
+
+- **`release.sh <tag>`**：一個指令做完發佈。它依序確認 HEAD 已推送且 CI 通過、本機安裝並打包 macOS 只含 Lake 的壓縮檔、打 tag、等 release 建好、上傳（約 45 MB），最後用 `install-release.sh` 實際安裝一次檢查。
+- **tag 不重測**：分支上同一個 commit 的 CI 已通過時，tag 的 CI 只打包與發佈，省約 10 分鐘。
+- **測試平行執行**：`JOBS=3 test-all.sh`。本機整套從 9–10 分鐘降到 3 分鐘（105 通過），CI 也用 3 個。每個測試原本就有自己的狀態目錄（`run_test.sh`），所以可以同時跑。
