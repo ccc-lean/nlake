@@ -67,7 +67,16 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --) shift; break ;; # End of flags
     --clearenv) cleared=1; shift ;;
-    --setenv) env_args+=("$2=$3"); shift 3 ;;
+    --setenv)
+      # Real bwrap mounts a fresh tmpfs on /tmp for every run, so the sandbox's HOME
+      # (/tmp/home, where Lake's caches go) starts empty. Do the same here; otherwise a
+      # shared /tmp/home keeps the artifact cache between runs and later builds only replay.
+      if [[ "$2" == HOME && "$3" == /tmp/home ]]; then
+        env_args+=("HOME=$(/usr/bin/mktemp -d /tmp/fake-bwrap-home.XXXXXX)")
+      else
+        env_args+=("$2=$3")
+      fi
+      shift 3 ;;
     --unsetenv) env_args+=(--unset="$2"); shift 2 ;;
     --chdir) chdir="$2"; shift 2 ;;
     -*)
