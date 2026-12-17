@@ -211,21 +211,79 @@ def gcMirrors (env : Env) (root : FilePath) (live : Array FilePath) (dryRun : Bo
 def tokens (text : String) : Array String :=
   text.split (fun c => !c.isAlphanum) |>.toStringArray |>.filter (·.utf8ByteSize ≥ 8)
 
+/-- Maps `f` over `xs` on up to `n` dedicated threads (file I/O: many small files). -/
+def parMapIO (xs : Array α) (f : α → IO β) (n := 8) : IO (Array β) := do
+  if xs.size < 256 then return ← xs.mapM f
+  let chunk := (xs.size + n - 1) / n
+  let mut tasks := #[]
+  for i in [0:n] do
+    let part := xs.extract (i * chunk) ((i + 1) * chunk)
+    tasks := tasks.push (← IO.asTask (part.mapM f) .dedicated)
+  let mut out := Array.mkEmpty xs.size
+  for t in tasks do
+    match ← IO.wait t with
+    | .ok bs => out := out ++ bs
+    | .error e => throw e
+  return out
+
+/-- The build directories of a workspace and of its packages. -/
+def buildDirs (ws : FilePath) : IO (Array FilePath) := do
+  let mut dirs := #[ws / ".lake" / "build"]
+  let pkgs := ws / ".lake" / "packages"
+  if (← pkgs.isDir) then
+    for e in ← pkgs.readDir do dirs := dirs.push (e.path / ".lake" / "build")
+  return dirs
+
+/--
+The `.hash` and `.trace` files under a build directory. Descends only into entries
+without a `.` in their name (directories there are named after module name parts,
+while outputs have extensions), so no other file is stat-ed. With `since?`, takes
+`.hash` files only from directories modified since then: creating or replacing a
+file updates its directory's modification time.
+-/
+partial def scanBuildDir (dir : FilePath) (since? : Option Int := none)
+    (acc : Array FilePath × Array FilePath := (#[], #[])) : IO (Array FilePath × Array FilePath) := do
+  let .ok entries ← dir.readDir.toBaseIO | return acc
+  let fresh ← match since? with
+    | none => pure true
+    | some t => do
+      match ← dir.metadata.toBaseIO with
+      | .ok md => pure (md.modified.sec ≥ t)
+      | .error _ => pure true
+  let mut (hashes, traces) := acc
+  for e in entries do
+    let name := e.fileName
+    if name.endsWith ".hash" then
+      if fresh then hashes := hashes.push e.path
+    else if name.endsWith ".trace" then
+      traces := traces.push e.path
+    else if !name.contains '.' then
+      (hashes, traces) ← scanBuildDir e.path since? (hashes, traces)
+  return (hashes, traces)
+
+/-- The `.hash` and `.trace` files of the build directories of `live` workspaces. -/
+def scanWorkspaces (live : Array FilePath) : IO (Array FilePath × Array FilePath) := do
+  let mut acc := (#[], #[])
+  for ws in live do
+    for dir in ← buildDirs ws do
+      acc ← scanBuildDir dir none acc
+  return acc
+
 /--
 Artifact hashes that live workspaces (and their packages) use: those their build
 traces name, and those their outputs' `.hash` files record (hard-linked or
 restored artifacts). A workspace may use an artifact straight from the cache.
 -/
-def usedHashes (live : Array FilePath) : IO (Std.HashSet String) := do
+def usedHashes (hashes traces : Array FilePath) : IO (Std.HashSet String) := do
+  let read (f : FilePath) : IO String := do
+    match ← (IO.FS.readFile f).toBaseIO with
+    | .ok t => return t
+    | .error _ => return ""
   let mut used : Std.HashSet String := {}
-  for ws in live do
-    for (file, _) in ← filesUnder (ws / ".lake") do
-      if file.extension == some "trace" then
-        let text ← try IO.FS.readFile file catch _ => pure ""
-        for t in tokens text do used := used.insert t
-      else if file.extension == some "hash" then
-        let text ← try IO.FS.readFile file catch _ => pure ""
-        used := used.insert text.trimAscii.copy
+  for text in ← parMapIO traces read do
+    for t in tokens text do used := used.insert t
+  for text in ← parMapIO hashes read do
+    used := used.insert text.trimAscii.copy
   return used
 
 /-- The current time in seconds, as the file system sees it. -/
@@ -236,22 +294,31 @@ public def fsNow (dir : FilePath) : IO Int := do
   IO.FS.removeFile tmp
   return t.sec
 
+/-- The artifacts of the cache (a flat directory) with their metadata, stat-ed in parallel. -/
+def listArtifacts (artDir : FilePath) : IO (Array (FilePath × IO.FS.Metadata)) := do
+  let .ok entries ← artDir.readDir.toBaseIO | return #[]
+  let mds ← parMapIO entries fun e => do
+    match ← e.path.metadata.toBaseIO with
+    | .ok md => return if md.type == .file then some (e.path, md) else none
+    | .error _ => return none
+  return mds.filterMap id
+
 /--
 Collects artifacts that no live workspace uses (see `usedHashes`), that are older
 than `days` days, and that no mapping newer than `days` days names; then drops the
 mappings that name a removed artifact.
 -/
-def gcArtifacts (cacheDir : FilePath) (live : Array FilePath) (days : Nat) (dryRun : Bool)
+def gcArtifacts (cacheDir : FilePath) (used : Std.HashSet String) (days : Nat) (dryRun : Bool)
     (r : Report) : LoggerIO Report := do
   let artDir := cacheDir / "artifacts"
   let outDir := cacheDir / "outputs"
-  let arts ← filesUnder artDir
+  let arts ← listArtifacts artDir
   if arts.isEmpty then return r
   let now ← fsNow cacheDir
   let minAge : Int := days * 86400
   let old (md : IO.FS.Metadata) : Bool := now - md.modified.sec > minAge
   let maps := (← filesUnder outDir).filter fun (p, _) => p.extension == some "json"
-  let mut keep ← usedHashes live
+  let mut keep := used
   if days != 0 then
     for (file, md) in maps do
       unless old md do
@@ -276,73 +343,63 @@ def gcArtifacts (cacheDir : FilePath) (live : Array FilePath) (days : Nat) (dryR
     artifactKB := r.artifactKB + kb
     mappings := r.mappings + mappings}
 
-/-- The artifacts of the cache by hash, with their sizes. -/
-def cachedArtifacts (cacheDir : FilePath) : IO (Std.HashMap String (FilePath × UInt64)) := do
-  let mut cached := {}
-  for (art, md) in ← filesUnder (cacheDir / "artifacts") do
-    cached := cached.insert (artifactHash art) (art, md.byteSize)
-  return cached
+/--
+Links the output of `hashFile` (`X.olean.hash` → `X.olean`) to the cached artifact
+its hash names (`<hash>.olean`), if the output is a separate file of the same size.
+Returns the bytes saved, or the error.
+-/
+def linkOne (artDir : FilePath) (dryRun : Bool) (hashFile : FilePath) :
+    IO (Option (Except String UInt64)) := do
+  let out := hashFile.withExtension ""
+  let .ok md ← out.metadata.toBaseIO | return none
+  unless md.type == .file && md.numLinks == 1 do return none
+  let .ok text ← (IO.FS.readFile hashFile).toBaseIO | return none
+  let some name := out.fileName | return none
+  let ext := match name.split (· == '.') |>.toStringList with
+    | _ :: rest => ".".intercalate rest
+    | [] => ""
+  let art := artDir / s!"{text.trimAscii.copy}.{ext}"
+  let .ok am ← art.metadata.toBaseIO | return none
+  unless am.type == .file && am.byteSize == md.byteSize do return none
+  unless dryRun do
+    let tmp := out.addExtension "lake-link"
+    let act : IO Unit := do
+      removeFileIfExists tmp
+      IO.FS.hardLink art tmp
+      IO.FS.rename tmp out
+    if let .error e ← act.toBaseIO then
+      discard <| (removeFileIfExists tmp).toBaseIO
+      return some (.error s!"could not link {out} to the cache: {e}")
+  return some (.ok md.byteSize)
 
 /--
-For each `.hash` file in `hashFiles` (written next to a build output), replaces the
-output with a hard link to the cached artifact of that hash, if the output is a
-separate file of the same size.
+Replaces each output named by `hashFiles` that is a copy of an artifact of the cache
+(same content hash and size, but a file of its own) with a hard link to the artifact.
+Copies arise when a tool other than Lake unpacks a build into each project
+(Mathlib's `lake exe cache get`): Lake records their hashes, but the files stay separate.
 -/
-def linkHashFiles (cached : Std.HashMap String (FilePath × UInt64)) (hashFiles : Array FilePath)
-    (dryRun : Bool) (r : Report) : LoggerIO Report := do
-  let mut r := r
-  for hashFile in hashFiles do
-    let out := hashFile.withExtension "" -- `X.olean.hash` → `X.olean`
-    let some (art, size) := cached.get? (← IO.FS.readFile hashFile).trimAscii.copy | continue
-    let md ← try out.metadata catch _ => continue
-    unless md.type == .file && md.numLinks == 1 && md.byteSize == size do continue
-    logVerbose s!"{if dryRun then "would link" else "linking"} {out} to {art}"
-    unless dryRun do
-      let tmp := out.addExtension "lake-link"
-      try
-        removeFileIfExists tmp
-        IO.FS.hardLink art tmp
-        IO.FS.rename tmp out
-      catch e =>
-        removeFileIfExists tmp
-        logWarning s!"could not link {out} to the cache: {e}"
-        continue
-    r := {r with linked := r.linked + 1, linkedKB := r.linkedKB + toKB size}
-  return r
-
-/--
-Replaces outputs in live workspaces that are copies of artifacts of the cache (same
-content hash and size, but a file of their own) with hard links to the cached
-artifact. Copies arise when a tool other than Lake unpacks a build into each
-project (Mathlib's `lake exe cache get`): Lake records their hashes, and the first
-copy it sees becomes the cached artifact, but the others stay separate files.
--/
-def linkCopies (cacheDir : FilePath) (live : Array FilePath) (dryRun : Bool) (r : Report) :
+def linkCopies (cacheDir : FilePath) (hashFiles : Array FilePath) (dryRun : Bool) (r : Report) :
     LoggerIO Report := do
-  let cached ← cachedArtifacts cacheDir
-  if cached.isEmpty then return r
   let mut r := r
-  for ws in live do
-    let hashFiles := (← filesUnder (ws / ".lake")).filterMap fun (p, _) =>
-      if p.extension == some "hash" then some p else none
-    r ← linkHashFiles cached hashFiles dryRun r
+  for res in ← parMapIO hashFiles (linkOne (cacheDir / "artifacts") dryRun) do
+    match res with
+    | some (.ok size) => r := {r with linked := r.linked + 1, linkedKB := r.linkedKB + toKB size}
+    | some (.error e) => logWarning e
+    | none => pure ()
   return r
 
 /--
 **lake-plus.** Links copies of cached artifacts that appeared under `dirs` since `since`
-(seconds, file-system clock; see `fsNow`), by the mtime of their `.hash` files. Run
-after `lake exe`, so the build a tool like Mathlib's `cache get` unpacks into a
-project is stored once, without waiting for `lake cache gc`.
+(seconds, file-system clock; see `fsNow`). Run after `lake exe` and post-update hooks,
+so a build a tool like Mathlib's `cache get` unpacks into a project is stored once.
 -/
 public def linkNewCopies (cacheDir : FilePath) (dirs : Array FilePath) (since : Int) :
     LoggerIO Unit := do
   let mut hashFiles := #[]
   for dir in dirs do
-    for (p, md) in ← filesUnder dir do
-      if p.extension == some "hash" && md.modified.sec ≥ since then
-        hashFiles := hashFiles.push p
+    hashFiles := (← scanBuildDir dir (some since) (hashFiles, #[])).1
   if hashFiles.isEmpty then return
-  let r ← linkHashFiles (← cachedArtifacts cacheDir) hashFiles false {}
+  let r ← linkCopies cacheDir hashFiles false {}
   if r.linked > 0 then
     logInfo s!"linked {r.linked} new files to the artifact cache ({fmtKB r.linkedKB} saved)"
 
@@ -387,8 +444,9 @@ where gcCore (env : Env) (days : Nat) (dryRun : Bool) : LoggerIO PUnit := do
     if env.registryDir?.isNone then
       logWarning "skipping artifacts: the workspace registry is disabled"
     else
-      r ← gcArtifacts cache.dir live days dryRun r
-      r ← linkCopies cache.dir live dryRun r
+      let (hashes, traces) ← scanWorkspaces live
+      r ← gcArtifacts cache.dir (← usedHashes hashes traces) days dryRun r
+      r ← linkCopies cache.dir hashes dryRun r
   let verb := if dryRun then "would remove" else "removed"
   IO.println s!"{verb}: {r.artifacts} artifacts ({fmtKB r.artifactKB}), \
     {r.mappings} mappings, {r.refs} mirror refs, {r.mirrors} mirrors, \
