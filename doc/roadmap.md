@@ -114,8 +114,8 @@ Lake 端（這個 fork）：
 - `lake publish --check`：檢查 tag、sha、toolchain 一致，印出索引條目 JSON（給 rupm 用或手動 PR）。
 - `lake remove <pkg>`。
 - `ccc-lean/index` 放入第一批套件（batteries、aesop、Qq、plausible、ProofWidgets…）。
-- 發佈 `v4.37.0-lakeplus.1`。
-- 完成標準：乾淨的機器上 `elan toolchain install ccc-lean/lean4:…` 後 `lake add batteries && lake build` 成功。
+- 發佈 `v4.37.0-lakeplus.1`。✓（[release](https://github.com/ccc-lean/lean4/releases/tag/v4.37.0-lakeplus.1)：linux 由 CI 打包；darwin_aarch64 在本機用 `package.sh` 打包上傳，因為 GitHub 的 macOS runner 幾乎拿不到）
+- 完成標準：乾淨的機器上 `elan toolchain install ccc-lean/lean4:…` 後 `lake add batteries && lake build` 成功。✓（elan 4.4.0、空的 `ELAN_HOME` 與快取；batteries 用索引裡的預建產物，不重編）
 
 ### P8 實戰驗證與可攜性（v0.8）✓
 
