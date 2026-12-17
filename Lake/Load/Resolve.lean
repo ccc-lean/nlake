@@ -16,6 +16,7 @@ import Lake.Load.Materialize
 import Lake.Load.Solve
 import Lake.Load.Lean.Eval
 import Lake.Load.Package
+import Lake.CLI.CacheGc
 import Init.Data.Vector.Lemmas
 import Init.Data.Range.Polymorphic.Iterators
 import Init.Data.Range.Polymorphic.Lemmas
@@ -683,7 +684,10 @@ public def Workspace.updateAndMaterialize
         to their state before the update"
       snap.restore ws
       throw e
+  -- lake-plus: hooks may unpack builds (Mathlib's runs `cache get`); store them once
+  let start? ← CacheGc.newCopiesStart? ws
   ws.runLakeT do ws.packages.forM (·.runPostUpdateHooks)
+  CacheGc.linkNewCopiesIn ws start?
   return ws
 where
   withUpdateLock (act : LoggerIO Workspace) : LoggerIO Workspace := do

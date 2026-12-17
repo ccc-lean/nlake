@@ -968,24 +968,27 @@ This copies the required artifacts from the local Lake cache to the build direct
 updates the data structure with the new paths.
 -/
 def Module.restoreNeededArtifacts (mod : Module) (cached : ModuleOutputArtifacts) : JobM ModuleOutputArtifacts := do
+  let relink ← mod.pkg.isArtifactCacheWritable
   return {cached with
-    ilean := ← restoreArtifact mod.ileanFile cached.ilean
+    ilean := ← restoreArtifact mod.ileanFile cached.ilean (relink := relink)
   }
 
 def Module.restoreAllArtifacts (mod : Module) (cached : ModuleOutputArtifacts) : JobM ModuleOutputArtifacts := do
+  -- lake-plus: with a writable cache, separate copies become links to the cached artifacts
+  let relink ← mod.pkg.isArtifactCacheWritable
   return {cached with
-    olean := ← restoreArtifact mod.oleanFile cached.olean
-    oleanServer? := ← restoreSome mod.oleanServerFile cached.oleanServer?
-    oleanPrivate? := ← restoreSome mod.oleanPrivateFile cached.oleanPrivate?
-    ilean := ← restoreArtifact mod.ileanFile cached.ilean
-    irSig? := ← restoreSome mod.irSigFile cached.irSig?
-    ir? := ← restoreSome mod.irFile cached.ir?
-    c? := ← restoreSome mod.cFile cached.c?
-    bc? := ← restoreSome mod.bcFile cached.bc?
-    ltar? := ← restoreSome mod.ltarFile cached.ltar?
+    olean := ← restoreArtifact mod.oleanFile cached.olean (relink := relink)
+    oleanServer? := ← restoreSome relink mod.oleanServerFile cached.oleanServer?
+    oleanPrivate? := ← restoreSome relink mod.oleanPrivateFile cached.oleanPrivate?
+    ilean := ← restoreArtifact mod.ileanFile cached.ilean (relink := relink)
+    irSig? := ← restoreSome relink mod.irSigFile cached.irSig?
+    ir? := ← restoreSome relink mod.irFile cached.ir?
+    c? := ← restoreSome relink mod.cFile cached.c?
+    bc? := ← restoreSome relink mod.bcFile cached.bc?
+    ltar? := ← restoreSome relink mod.ltarFile cached.ltar?
   }
 where
-  @[inline] restoreSome file art? := art?.mapM (restoreArtifact file ·)
+  @[inline] restoreSome relink file art? := art?.mapM (restoreArtifact file · (relink := relink))
 
 public def Module.checkArtifactsExist
   (self : Module) (isModule : Bool) (skipIR := isModule && self.postponeCompile)

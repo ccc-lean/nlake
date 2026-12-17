@@ -7,6 +7,7 @@ module
 prelude
 public import Lake.Config.Env
 public import Lake.Util.Log
+public import Lake.Config.Workspace
 import Lake.Util.Git
 import Lake.Util.GitMirror
 import Lake.Util.IO
@@ -228,7 +229,7 @@ def usedHashes (live : Array FilePath) : IO (Std.HashSet String) := do
   return used
 
 /-- The current time in seconds, as the file system sees it. -/
-def fsNow (dir : FilePath) : IO Int := do
+public def fsNow (dir : FilePath) : IO Int := do
   let tmp := dir / s!".lake-gc-now-{← IO.Process.getPID}"
   IO.FS.writeFile tmp ""
   let t ← getMTime tmp
@@ -275,6 +276,40 @@ def gcArtifacts (cacheDir : FilePath) (live : Array FilePath) (days : Nat) (dryR
     artifactKB := r.artifactKB + kb
     mappings := r.mappings + mappings}
 
+/-- The artifacts of the cache by hash, with their sizes. -/
+def cachedArtifacts (cacheDir : FilePath) : IO (Std.HashMap String (FilePath × UInt64)) := do
+  let mut cached := {}
+  for (art, md) in ← filesUnder (cacheDir / "artifacts") do
+    cached := cached.insert (artifactHash art) (art, md.byteSize)
+  return cached
+
+/--
+For each `.hash` file in `hashFiles` (written next to a build output), replaces the
+output with a hard link to the cached artifact of that hash, if the output is a
+separate file of the same size.
+-/
+def linkHashFiles (cached : Std.HashMap String (FilePath × UInt64)) (hashFiles : Array FilePath)
+    (dryRun : Bool) (r : Report) : LoggerIO Report := do
+  let mut r := r
+  for hashFile in hashFiles do
+    let out := hashFile.withExtension "" -- `X.olean.hash` → `X.olean`
+    let some (art, size) := cached.get? (← IO.FS.readFile hashFile).trimAscii.copy | continue
+    let md ← try out.metadata catch _ => continue
+    unless md.type == .file && md.numLinks == 1 && md.byteSize == size do continue
+    logVerbose s!"{if dryRun then "would link" else "linking"} {out} to {art}"
+    unless dryRun do
+      let tmp := out.addExtension "lake-link"
+      try
+        removeFileIfExists tmp
+        IO.FS.hardLink art tmp
+        IO.FS.rename tmp out
+      catch e =>
+        removeFileIfExists tmp
+        logWarning s!"could not link {out} to the cache: {e}"
+        continue
+    r := {r with linked := r.linked + 1, linkedKB := r.linkedKB + toKB size}
+  return r
+
 /--
 Replaces outputs in live workspaces that are copies of artifacts of the cache (same
 content hash and size, but a file of their own) with hard links to the cached
@@ -284,31 +319,50 @@ copy it sees becomes the cached artifact, but the others stay separate files.
 -/
 def linkCopies (cacheDir : FilePath) (live : Array FilePath) (dryRun : Bool) (r : Report) :
     LoggerIO Report := do
-  let mut cached : Std.HashMap String (FilePath × UInt64) := {}
-  for (art, md) in ← filesUnder (cacheDir / "artifacts") do
-    cached := cached.insert (artifactHash art) (art, md.byteSize)
+  let cached ← cachedArtifacts cacheDir
   if cached.isEmpty then return r
   let mut r := r
   for ws in live do
-    for (hashFile, _) in ← filesUnder (ws / ".lake") do
-      unless hashFile.extension == some "hash" do continue
-      let out := hashFile.withExtension "" -- `X.olean.hash` → `X.olean`
-      let some (art, size) := cached.get? (← IO.FS.readFile hashFile).trimAscii.copy | continue
-      let md ← try out.metadata catch _ => continue
-      unless md.type == .file && md.numLinks == 1 && md.byteSize == size do continue
-      logVerbose s!"{if dryRun then "would link" else "linking"} {out} to {art}"
-      unless dryRun do
-        let tmp := out.addExtension "lake-link"
-        try
-          removeFileIfExists tmp
-          IO.FS.hardLink art tmp
-          IO.FS.rename tmp out
-        catch e =>
-          removeFileIfExists tmp
-          logWarning s!"could not link {out} to the cache: {e}"
-          continue
-      r := {r with linked := r.linked + 1, linkedKB := r.linkedKB + toKB size}
+    let hashFiles := (← filesUnder (ws / ".lake")).filterMap fun (p, _) =>
+      if p.extension == some "hash" then some p else none
+    r ← linkHashFiles cached hashFiles dryRun r
   return r
+
+/--
+**lake-plus.** Links copies of cached artifacts that appeared under `dirs` since `since`
+(seconds, file-system clock; see `fsNow`), by the mtime of their `.hash` files. Run
+after `lake exe`, so the build a tool like Mathlib's `cache get` unpacks into a
+project is stored once, without waiting for `lake cache gc`.
+-/
+public def linkNewCopies (cacheDir : FilePath) (dirs : Array FilePath) (since : Int) :
+    LoggerIO Unit := do
+  let mut hashFiles := #[]
+  for dir in dirs do
+    for (p, md) in ← filesUnder dir do
+      if p.extension == some "hash" && md.modified.sec ≥ since then
+        hashFiles := hashFiles.push p
+  if hashFiles.isEmpty then return
+  let r ← linkHashFiles (← cachedArtifacts cacheDir) hashFiles false {}
+  if r.linked > 0 then
+    logInfo s!"linked {r.linked} new files to the artifact cache ({fmtKB r.linkedKB} saved)"
+
+/--
+**lake-plus.** When the workspace writes to the artifact cache, the file-system time
+now, to pass to `linkNewCopiesIn` after running code that may unpack builds.
+-/
+public def newCopiesStart? (ws : Workspace) : BaseIO (Option Int) := do
+  let writable := !ws.lakeEnv.artifactCacheReadOnly &&
+    (ws.root.enableArtifactCache? <|> ws.enableArtifactCache?).getD true
+  unless writable do return none
+  match (← (fsNow ws.lakeDir).toBaseIO) with
+  | .ok t => return some t
+  | .error _ => return none
+
+/-- **lake-plus.** Links copies of cached artifacts that the workspace's packages got since `start?`. -/
+public def linkNewCopiesIn (ws : Workspace) (start? : Option Int) : LoggerIO Unit := do
+  if let some since := start? then
+    try linkNewCopies ws.lakeCache.dir (ws.packages.map (·.buildDir)) since
+    catch e => logWarning s!"could not link new build outputs to the artifact cache: {e}"
 
 /-- The `lake cache gc` command. -/
 public def gc (env : Env) (days : Nat) (dryRun : Bool) : LoggerIO PUnit := do

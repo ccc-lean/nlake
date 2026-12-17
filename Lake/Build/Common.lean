@@ -459,6 +459,25 @@ public def buildFileUnlessUpToDate'
   setTrace (← fetchFileTrace file text)
 
 /--
+**lake-plus.** If `file` is a separate copy of `cacheFile` (its own inode, same size),
+replaces it with a hard link to `cacheFile`, so the content is stored once.
+Copies arise when a tool other than Lake unpacks a build into each project
+(Mathlib's `lake exe cache get`). Does nothing where hard links fail.
+-/
+public def relinkCopy (file cacheFile : FilePath) : BaseIO Unit := do
+  let .ok fm ← file.metadata.toBaseIO | return
+  unless fm.type == .file && fm.numLinks == 1 do return
+  let .ok cm ← cacheFile.metadata.toBaseIO | return
+  unless cm.type == .file && cm.byteSize == fm.byteSize do return
+  let tmp := file.addExtension "lake-link"
+  discard <| (removeFileIfExists tmp).toBaseIO
+  let act : IO Unit := do
+    IO.FS.hardLink cacheFile tmp
+    IO.FS.rename tmp file
+  if let .error _ ← act.toBaseIO then
+    discard <| (removeFileIfExists tmp).toBaseIO
+
+/--
 Copies `file` to the Lake cache with the file extension `ext`, and
 saves its hash in its `.hash` file.
 
@@ -499,7 +518,9 @@ public def Cache.saveArtifact
       -- writing to such paths as this can corrupt the cache if the file is hard linked
       let r := {read := true, write := false, execution := exe}
       IO.setAccessRights file ⟨r, r, r⟩
-      unless (← cacheFile.pathExists) do
+      if (← cacheFile.pathExists) then
+        relinkCopy file cacheFile -- lake-plus: store the content once
+      else
         createParentDirs cacheFile
         if let .error e ← (IO.FS.hardLink file cacheFile).toBaseIO then
           -- other functions can race to create the file
@@ -659,8 +680,12 @@ drives and/or file systems), falls back to copying the artifact to the new path.
 
 **For internal use.**
 -/
-public def restoreArtifact (file : FilePath) (art : Artifact) (exe := false) : LogIO Artifact := do
-  unless (← file.pathExists) do
+public def restoreArtifact (file : FilePath) (art : Artifact) (exe := false) (relink := false) :
+    LogIO Artifact := do
+  if (← file.pathExists) then
+    -- lake-plus: an existing separate copy of the artifact becomes a link to it
+    if relink && art.path != file then relinkCopy file art.path
+  else
     logVerbose s!"found artifact in cache: {art.path}"
     createParentDirs file
     if let .error e ← (IO.FS.hardLink art.path file).toBaseIO then
@@ -710,20 +735,20 @@ public def buildArtifactUnlessUpToDate
   let savedTrace ← readTraceFile traceFile
   if let some pkg ← getCurrPackage? then
     let inputHash := depTrace.hash
-    let fetchArt? restore := do
+    let fetchArt? restore (relink := false) := do
       let some (art : XArtifact exe) ← getArtifacts? inputHash savedTrace pkg
         | return none
       unless (← savedTrace.replayCachedIfUpToDate inputHash) do
         removeFileIfExists file
         writeFetchTrace traceFile inputHash (toJson art.descr)
       if restore then
-        some <$> restoreArtifact file art exe
+        some <$> restoreArtifact file art exe relink
       else
         return some art
     let art ← id do
       if (← pkg.isArtifactCacheWritable) then
         let restore := restore || (← pkg.restoreAllArtifacts)
-        if let some art ← fetchArt? restore then
+        if let some art ← fetchArt? restore (relink := true) then
           return art
         else
           let status ← savedTrace.replayIfUpToDate' file depTrace

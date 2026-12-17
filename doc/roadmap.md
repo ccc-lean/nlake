@@ -137,9 +137,35 @@ Lake 端（這個 fork）：
 
 - PubGrub 式回溯求解：找出同時滿足所有範圍的版本組合；無解時說明衝突來源。
 
-### P11 跟進新版 Lean（v0.11）
+Lean 固定在 v4.37.0：P11–P14 不跟進新版 Lean，改做 Mathlib 實測留下的問題。版本內容依實測調整（理由寫在各版文件）。
 
-- CI 自動 rebase 到新的 Lean release，同時發佈多個 Lean 版本的 lake-plus。Lean 出新版時可提前做。
+### P11 建置產物一進快取就去重（v0.11）✓
+
+完成，見 [p11-relink.md](p11-relink.md)。
+
+- Mathlib 的 `cache get`（`lake exe` 或 `lake update` 的 post-update hook 執行）解出的檔案若已在共用快取，立刻換成硬連結；restore 與收進快取時也一樣。
+- 完成標準：Mathlib＋兩個專案跑完 update／cache get／build，不用 gc，總用量約 8–9 GB。
+
+### P12 連結與 gc 的速度（v0.12）
+
+- 實測發現：收進快取（`--no-build`）其實只要 30 秒（v0.8 的 955 秒是別的行程搶磁碟）；慢的是連結 6 萬個檔案（每次 update 約 100 秒）與 gc（2–3 分鐘）。
+- 減少重複的檔案走訪與讀取，連結改為平行。
+- 完成標準：同一台機器上，連結與 gc 明顯變快，數字寫進文件。
+
+### P13 索引補上更多預建產物（v0.13）
+
+- aesop、Qq、plausible、ProofWidgets 等的 darwin_aarch64 預建產物（本機打包）；`ccc-lean/index` 加 GitHub workflow 產生 linux 預建產物。
+- 完成標準：依賴這些套件的新專案第一次建置不重編它們。
+
+### P14 使用文件與發佈（v0.14）
+
+- 使用者導向的 README（安裝、add／remove／publish、快取與 gc、離線、與官方 Lake 的差異）。
+- 發佈 `v4.37.0-lakeplus.2`。
+
+### 暫緩
+
+- 跟進新版 Lean（多個 Lean 版本同時發佈）。
+- Windows 實測、回饋上游。
 
 ## 與 ruolean 整合（選做，暫不排入）
 
